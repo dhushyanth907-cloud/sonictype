@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --keycap: #334155;
+  --border: #475569;
+  --text: #f8fafc;
+  --muted: #64748b;
+  --accent: #38bdf8;
+  --correct: #4ade80;
+  --error: #f87171;
+  --error-line: #ef4444;
+
+  --label: #94a3b8;
+  --control: #172135;
+  --modal: #1e293b;
+  --card: #0f172a;
+  --backdrop: rgba(2, 6, 23, 0.7);
+  --on-accent: #0f172a;
+
+  --finger-l-pinky: #9b6dc6;
+  --finger-l-ring: #6470c4;
+  --finger-l-middle: #3b8fbf;
+  --finger-l-index: #2fa39a;
+  --finger-r-index: #84a947;
+  --finger-r-middle: #b59a35;
+  --finger-r-ring: #bd7a45;
+  --finger-r-pinky: #c06070;
+  --finger-thumb: #718096;
+
+  --heat-low: #fbbf24;
+  --heat-mid: #fb923c;
+  --heat-high: var(--error);
+  --heat-tint: 28%;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f8fafc;
+  --surface: #e2e8f0;
+  --keycap: #ffffff;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #94a3b8;
+  --accent: #0284c7;
+  --correct: #16a34a;
+  --error: #dc2626;
+  --error-line: #dc2626;
+
+  --label: #475569;
+  --control: #e9eef6;
+  --modal: #f8fafc;
+  --card: #ffffff;
+  --backdrop: rgba(100, 116, 139, 0.5);
+  --on-accent: #ffffff;
+
+  --finger-l-pinky: #d4a5ff;
+  --finger-l-ring: #a5b0fc;
+  --finger-l-middle: #72d4fa;
+  --finger-l-index: #66e0d2;
+  --finger-r-index: #bef264;
+  --finger-r-middle: #fcd94a;
+  --finger-r-ring: #fdb074;
+  --finger-r-pinky: #fd9ba8;
+  --finger-thumb: #b4bccb;
+
+  --heat-low: #d97706;
+  --heat-mid: #b45309;
+  --heat-high: #dc2626;
+  --heat-tint: 18%;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-keycap: var(--keycap);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-correct: var(--correct);
+  --color-error: var(--error);
+  --color-error-line: var(--error-line);
+
+  --color-label: var(--label);
+  --color-control: var(--control);
+  --color-modal: var(--modal);
+  --color-card: var(--card);
+  --color-backdrop: var(--backdrop);
+  --color-on-accent: var(--on-accent);
+
+  --color-heat-low: var(--heat-low);
+  --color-heat-mid: var(--heat-mid);
+  --color-heat-high: var(--heat-high);
+
+  --font-display: "Satoshi", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-ui: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    overflow-x: hidden;
+  }
+
+  #root {
+    zoom: 1.1;
+  }
+
+  select option {
+    background-color: var(--modal);
+    color: var(--text);
+  }
+}
+
+@keyframes caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-caret-blink {
+  animation: caret-blink 1s step-end infinite;
+}
+
+@keyframes key-flash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-key-flash {
+  animation: key-flash 150ms ease-out forwards;
+}
+
+.key-next {
+  border-color: var(--accent);
+  background-color: color-mix(in oklab, var(--accent) 18%, var(--keycap));
+  box-shadow: 0 0 10px color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+.key-bump {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--text) 72%, transparent),
+    color-mix(in oklab, var(--muted) 55%, transparent)
+  );
+  box-shadow: 0 1px 1px color-mix(in oklab, var(--bg) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

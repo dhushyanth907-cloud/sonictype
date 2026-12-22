@@ -1,0 +1,112 @@
+import SegmentedControl from './SegmentedControl.jsx';
+
+const MODE_ITEMS = [
+  { value: 'home-row', label: 'Home Row' },
+  { value: 'top-bottom', label: 'Top/Bottom' },
+  { value: 'words', label: 'Words' },
+  { value: 'quotes', label: 'Quotes' },
+  { value: 'code', label: 'Code' },
+  { value: 'custom', label: 'Custom' },
+  { value: 'weak-keys', label: 'Weak Keys' },
+];
+
+const STANDARD_LENGTH_ITEMS = [
+  { value: '15s', label: '15s' },
+  { value: '30s', label: '30s' },
+  { value: '60s', label: '60s' },
+  { value: '120s', label: '120s' },
+  { divider: true },
+  { value: '10w', label: '10w' },
+  { value: '25w', label: '25w' },
+  { value: '50w', label: '50w' },
+];
+
+const QUOTES_LENGTH_ITEMS = [
+  { value: 'single', label: '1 Quote' },
+  { divider: true },
+  { value: '15s', label: '15s' },
+  { value: '30s', label: '30s' },
+  { value: '60s', label: '60s' },
+  { value: '120s', label: '120s' },
+  { divider: true },
+  { value: '10w', label: '10w', disabled: true },
+  { value: '25w', label: '25w', disabled: true },
+  { value: '50w', label: '50w', disabled: true },
+];
+
+const ERROR_RULE_ITEMS = [
+  { value: 'flow', label: 'Flow' },
+  { value: 'stop', label: 'Stop-on-Error' },
+];
+
+export default function ControlBar({
+  mode,
+  onModeChange,
+  length,
+  onLengthChange,
+  errorRule,
+  onErrorRuleChange,
+  hidden = false,
+}) {
+  const isLengthDisabled = mode === 'custom';
+  const lengthItems = mode === 'quotes' ? QUOTES_LENGTH_ITEMS : STANDARD_LENGTH_ITEMS;
+
+  return (
+    <section
+      aria-label="Test controls"
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
+      className={`w-full max-w-[1040px] mt-[14px] flex flex-col items-center gap-[8px] transition-opacity duration-200 ${
+        hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-center gap-x-[10px] gap-y-2 max-w-full">
+        <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-label select-none shrink-0 transition-colors duration-200">
+          MODE
+        </span>
+        <SegmentedControl
+          items={MODE_ITEMS}
+          value={mode}
+          onChange={onModeChange}
+          ariaLabel="Mode"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-x-[12px] gap-y-2 max-w-full">
+        <div className="flex flex-wrap items-center justify-center gap-x-[10px] gap-y-2 max-w-full">
+          <span
+            className={`text-[10px] font-bold uppercase tracking-[0.06em] text-label select-none shrink-0 transition-[opacity,color] duration-200 ${
+              isLengthDisabled ? 'opacity-40' : ''
+            }`}
+          >
+            LENGTH
+          </span>
+          <SegmentedControl
+            items={lengthItems}
+            value={length}
+            onChange={onLengthChange}
+            ariaLabel="Length"
+            disabled={isLengthDisabled}
+          />
+        </div>
+
+        <span
+          aria-hidden="true"
+          className="hidden sm:block w-px h-[18px] bg-border/60 shrink-0"
+        />
+
+        <div className="flex flex-wrap items-center justify-center gap-x-[10px] gap-y-2 max-w-full">
+          <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-label select-none shrink-0 transition-colors duration-200">
+            ERROR RULE
+          </span>
+          <SegmentedControl
+            items={ERROR_RULE_ITEMS}
+            value={errorRule}
+            onChange={onErrorRuleChange}
+            ariaLabel="Error rule"
+          />
+        </div>
+      </div>
+    </section>
+  );
+}

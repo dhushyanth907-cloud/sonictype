@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Header from './components/Header.jsx';
+import ControlBar from './components/ControlBar.jsx';
+import StatsRow from './components/StatsRow.jsx';
+import TypingArea from './components/TypingArea.jsx';
+import VirtualKeyboard from './components/VirtualKeyboard.jsx';
+import FooterHint from './components/FooterHint.jsx';
+import ZenHint from './components/ZenHint.jsx';
+import CustomTextModal from './components/CustomTextModal.jsx';
+import ResultsModal from './components/ResultsModal.jsx';
+import { useTypingEngine } from './hooks/useTypingEngine.js';
+import { unlockAudio } from './audio/synth.js';
+import { cancelSpeech, isSpeechSupported, speakKey } from './audio/speech.js';
+import {
+  loadSound,
+  loadTheme,
+  loadWeakKeys,
+  recordFinishedTest,
+  saveSound,
+  saveTheme,
+} from './utils/storage.js';
+
+const VOICE_MODES = new Set(['voice-prompt', 'voice-feedback']);
+
+export default function App() {
+  const speechSupported = isSpeechSupported();
+
+  const [theme, setTheme] = useState(() => loadTheme());
+  const [mode, setMode] = useState('words');
+  const [length, setLength] = useState('30s');
+  const [quotesLength, setQuotesLength] = useState('single');
+  const [errorRule, setErrorRule] = useState('flow');
+  const [sound, setSound] = useState(() => {
+    const saved = loadSound();
+    return VOICE_MODES.has(saved) && !isSpeechSupported() ? 'mech' : saved;
+  });
+  const [zen, setZen] = useState(false);
+  const [showFingerGuide, setShowFingerGuide] = useState(true);
+
+  const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [customText, setCustomText] = useState('');
+  const [customVersion, setCustomVersion] = useState(0);
+
+  const [cumulativeWeakKeys, setCumulativeWeakKeys] = useState(() => loadWeakKeys());
+  const [resultsModalOpen, setResultsModalOpen] = useState(false);
+  const [savedSummary, setSavedSummary] = useState(null);
+  const lastSavedFinishIdRef = useRef(0);
+
+  const isAnyModalOpen = customModalOpen || resultsModalOpen;
+
+  // Apply theme attribute, persist, and update browser theme-color meta tag
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    saveTheme(theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'light' ? '#f8fafc' : '#0f172a');
+    }
+  }, [theme]);
+
+  // Unlock shared AudioContext on first user interaction
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudio();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  const exitZen = useCallback(() => {
+    setZen(false);
+  }, []);
+
+  const activeLength = mode === 'quotes' ? quotesLength : length;
+
+  const handleLengthChange = useCallback(
+    (nextLength) => {
+      if (mode === 'quotes') {
+        setQuotesLength(nextLength);
+      } else {
+        setLength(nextLength);
+      }
+    },
+    [mode]
+  );
+
+  const engine = useTypingEngine({
+    mode,
+    length: activeLength,
+    errorRule,
+    sound,
+    customText,
+    customVersion,
+    weakKeys: cumulativeWeakKeys,
+    paused: isAnyModalOpen,
+    zen,
+    onExitZen: exitZen,
+  });
+
+  // Save finished test stats exactly once (StrictMode-safe via unique finishId ref)
+  useEffect(() => {
+    const res = engine.results;
+    if (!res || !res.finishId || lastSavedFinishIdRef.current === res.finishId) return;
+
+    lastSavedFinishIdRef.current = res.finishId;
+    const saved = recordFinishedTest({
+      mode,
+      wpm: res.wpm,
+      weakKeys: res.weakKeys,
+      mistakePairs: res.mistakePairs,
+    });
+
+    setSavedSummary({
+      bestWpm: saved.bestWpm,
+      isNewBest: saved.isNewBest,
+      displayStreak: saved.displayStreak,
+    });
+    setCumulativeWeakKeys(saved.weakKeys);
+    setResultsModalOpen(true);
+  }, [engine.results, mode]);
+
+  const refocusAfterModal = useCallback(() => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => engine.focusInput());
+    });
+  }, [engine.focusInput]);
+
+  const handleModeChange = useCallback((nextMode) => {
+    cancelSpeech();
+    if (nextMode === 'custom') {
+      setCustomModalOpen(true);
+      return;
+    }
+    setMode(nextMode);
+  }, []);
+
+  const handleCloseCustomModal = useCallback(() => {
+    setCustomModalOpen(false);
+    refocusAfterModal();
+  }, [refocusAfterModal]);
+
+  const handleStartCustom = useCallback(
+    (cleanedText) => {
+      cancelSpeech();
+      setCustomText(cleanedText);
+      setCustomVersion((v) => v + 1);
+      setMode('custom');
+      setCustomModalOpen(false);
+      refocusAfterModal();
+    },
+    [refocusAfterModal]
+  );
+
+  const handleNextTest = useCallback(() => {
+    setResultsModalOpen(false);
+    engine.resetTest(false);
+    refocusAfterModal();
+  }, [engine.resetTest, refocusAfterModal]);
+
+  const handlePracticeWeakKeys = useCallback(() => {
+    setResultsModalOpen(false);
+    if (mode === 'weak-keys') {
+      engine.resetTest(false);
+    } else {
+      setMode('weak-keys');
+    }
+    refocusAfterModal();
+  }, [engine.resetTest, mode, refocusAfterModal]);
+
+  const handleExitZen = useCallback(() => {
+    setZen(false);
+    requestAnimationFrame(() => engine.focusInput());
+  }, [engine.focusInput]);
+
+  const handleZenToggle = useCallback(() => {
+    setZen((prev) => !prev);
+    requestAnimationFrame(() => engine.focusInput());
+  }, [engine.focusInput]);
+
+  const handleThemeChange = useCallback(
+    (nextTheme) => {
+      setTheme(nextTheme);
+      requestAnimationFrame(() => engine.focusInput());
+    },
+    [engine.focusInput]
+  );
+
+  const handleSoundChange = useCallback(
+    (nextSound) => {
+      unlockAudio();
+      cancelSpeech();
+      setSound(nextSound);
+      saveSound(nextSound);
+
+      if (nextSound === 'voice-prompt' && !isAnyModalOpen && engine.status !== 'finished') {
+        const promptChar = engine.hasStopError ? 'Backspace' : engine.expectedChar;
+        if (promptChar) speakKey(promptChar);
+      }
+
+      requestAnimationFrame(() => engine.focusInput());
+    },
+    [engine.expectedChar, engine.focusInput, engine.hasStopError, engine.status, isAnyModalOpen]
+  );
+
+  // Fallback Esc handler while Zen is active (paused while any modal is open)
+  useEffect(() => {
+    if (!zen || isAnyModalOpen) return;
+    const onWindowKeyDown = (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        handleExitZen();
+      }
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [handleExitZen, isAnyModalOpen, zen]);
+
+  const weakKeysHint =
+    mode === 'weak-keys'
+      ? engine.focusKeys.length > 0
+        ? `Focusing on: ${engine.focusKeys.join(', ')}`
+        : 'Finish a few tests to find your weak keys'
+      : null;
+
+  return (
+    <div className="min-h-[calc(100vh/1.1)] w-full flex flex-col bg-bg text-text font-ui overflow-x-hidden transition-colors duration-200">
+      <Header
+        sound={sound}
+        onSoundChange={handleSoundChange}
+        speechSupported={speechSupported}
+        zen={zen}
+        onZenToggle={handleZenToggle}
+        theme={theme}
+        onThemeChange={handleThemeChange}
+      />
+
+      <main className={`flex-1 w-full flex flex-col items-center ${zen ? 'px-4 sm:px-8' : 'px-4 sm:px-6'}`}>
+        {!zen && (
+          <ControlBar
+            mode={mode}
+            onModeChange={handleModeChange}
+            length={activeLength}
+            onLengthChange={handleLengthChange}
+            errorRule={errorRule}
+            onErrorRuleChange={setErrorRule}
+          />
+        )}
+
+        {!zen && (
+          <div className="w-full max-w-[756px] mt-5 sm:mt-[24px]">
+            <StatsRow
+              stats={engine.stats}
+              status={engine.status}
+              isTimed={engine.isTimed}
+              completedWords={engine.completedWords}
+              totalWords={engine.totalWords}
+            />
+          </div>
+        )}
+
+        <div
+          className={`relative w-full ${
+            zen
+              ? 'max-w-[min(86vw,1080px)] my-auto py-2'
+              : 'max-w-[756px] mt-3 sm:mt-[14px]'
+          }`}
+        >
+          <TypingArea
+            textareaRef={engine.textareaRef}
+            targetText={engine.targetText}
+            userInput={engine.userInput}
+            status={engine.status}
+            isFocused={engine.isFocused}
+            caretIndex={engine.caretIndex}
+            author={engine.author}
+            hint={weakKeysHint}
+            paused={isAnyModalOpen}
+            zen={zen}
+            focusInput={engine.focusInput}
+            keepCursorAtEnd={engine.keepCursorAtEnd}
+            onInputChange={engine.handleInputChange}
+            onKeyDown={engine.handleKeyDown}
+            onFocus={engine.handleFocus}
+            onBlur={engine.handleBlur}
+          />
+        </div>
+
+        {!zen && (
+          <div className="w-full max-w-[666px] mt-6 sm:mt-[32px]">
+            <VirtualKeyboard
+              expectedChar={engine.expectedChar}
+              hasStopError={engine.hasStopError}
+              status={engine.status}
+              lastKeystroke={engine.lastKeystroke}
+              showFingerGuide={showFingerGuide}
+              onToggleFingerGuide={() => setShowFingerGuide((prev) => !prev)}
+              onRefocus={engine.focusInput}
+            />
+          </div>
+        )}
+
+        <div className={zen ? 'pt-[10px] pb-[16px] shrink-0' : 'mt-auto pt-[14px] pb-[14px]'}>
+          {zen ? (
+            <ZenHint visible={true} onExitZen={handleExitZen} />
+          ) : (
+            <FooterHint restartArmed={engine.restartArmed} />
+          )}
+        </div>
+      </main>
+
+      <CustomTextModal
+        isOpen={customModalOpen}
+        initialText={customText}
+        onClose={handleCloseCustomModal}
+        onStart={handleStartCustom}
+      />
+
+      <ResultsModal
+        isOpen={resultsModalOpen}
+        results={engine.results}
+        mode={mode}
+        length={activeLength}
+        savedSummary={savedSummary}
+        onNextTest={handleNextTest}
+        onPracticeWeakKeys={handlePracticeWeakKeys}
+      />
+    </div>
+  );
+}
