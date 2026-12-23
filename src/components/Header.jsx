@@ -1,5 +1,6 @@
-import { Volume2, EyeOff, Moon, Sun } from 'lucide-react';
-import SelectControl from './SelectControl.jsx';
+import { useId, useMemo, useRef } from 'react';
+import { ChevronDown, Volume2, EyeOff, Moon, Sun } from 'lucide-react';
+import DropdownMenu from './DropdownMenu.jsx';
 
 const SOUND_OPTIONS = [
   { value: 'mech', label: 'Mech', isVoice: false },
@@ -13,15 +14,42 @@ const SOUND_OPTIONS = [
 export default function Header({
   sound,
   onSoundChange,
+  soundMenuOpen = false,
+  onSoundMenuToggle,
+  onSoundMenuOpen,
+  onSoundMenuClose,
   speechSupported = true,
   zen,
   onZenToggle,
   theme,
   onThemeChange,
 }) {
+  const soundAnchorRef = useRef(null);
+  const soundMenuId = useId();
+
+  const soundOptions = useMemo(
+    () =>
+      SOUND_OPTIONS.map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        disabled: opt.isVoice && !speechSupported,
+      })),
+    [speechSupported]
+  );
+
+  const selectedSound = SOUND_OPTIONS.find((opt) => opt.value === sound);
+  const soundLabel = selectedSound?.label ?? 'Mech';
+
+  const handleSoundKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!soundMenuOpen) onSoundMenuOpen?.();
+    }
+  };
+
   return (
     <header
-      className={`min-h-[56px] w-full shrink-0 px-4 py-2 sm:py-0 sm:h-[56px] sm:px-[54px] border-b transition-colors duration-200 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${
+      className={`relative z-40 min-h-[56px] w-full shrink-0 px-4 py-2 sm:py-0 sm:h-[56px] sm:px-[54px] border-b transition-colors duration-200 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${
         zen ? 'border-transparent' : 'border-border/50'
       }`}
     >
@@ -45,17 +73,45 @@ export default function Header({
           zen ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
-        <SelectControl
-          icon={Volume2}
-          value={sound}
-          onChange={onSoundChange}
-          ariaLabel="Sound profile"
-          options={SOUND_OPTIONS.map((opt) => ({
-            value: opt.value,
-            label: opt.label,
-            disabled: opt.isVoice && !speechSupported,
-          }))}
-        />
+        <div ref={soundAnchorRef} className="relative inline-flex w-[144px] shrink-0">
+          <button
+            type="button"
+            aria-label="Sound profile"
+            aria-haspopup="menu"
+            aria-expanded={soundMenuOpen}
+            aria-controls={soundMenuOpen ? soundMenuId : undefined}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onSoundMenuToggle}
+            onKeyDown={handleSoundKeyDown}
+            className="w-full h-[30px] px-[8px] gap-[5px] rounded-[8px] border border-border bg-control font-ui text-[12px] font-medium leading-none text-text inline-flex items-center justify-between cursor-pointer transition-colors duration-200 hover:border-text/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg"
+          >
+            <Volume2
+              className="w-[14px] h-[14px] text-label shrink-0 pointer-events-none transition-colors duration-200"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span className="flex-1 text-center whitespace-nowrap">{soundLabel}</span>
+            <ChevronDown
+              className={`w-[12px] h-[12px] text-label shrink-0 pointer-events-none transition-transform duration-150 ${
+                soundMenuOpen ? 'rotate-180' : ''
+              }`}
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          </button>
+
+          <DropdownMenu
+            id={soundMenuId}
+            open={soundMenuOpen}
+            active={true}
+            value={sound}
+            options={soundOptions}
+            ariaLabel="Sound profile"
+            anchorRef={soundAnchorRef}
+            onSelect={(val) => onSoundChange?.(val)}
+            onClose={onSoundMenuClose}
+          />
+        </div>
 
         <button
           type="button"

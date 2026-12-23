@@ -60,10 +60,12 @@ export default function ResultsModal({
   const weakKeysBtnRef = useRef(null);
   const closeBtnRef = useRef(null);
   const openedAtRef = useRef(0);
+  const actionTriggeredRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
     openedAtRef.current = performance.now();
+    actionTriggeredRef.current = false;
 
     const frame = requestAnimationFrame(() => {
       panelRef.current?.focus();
@@ -90,7 +92,27 @@ export default function ResultsModal({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onNextTest();
+        if (!actionTriggeredRef.current) {
+          actionTriggeredRef.current = true;
+          onNextTest();
+        }
+        return;
+      }
+
+      if (e.key === 'Enter') {
+        if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+          return;
+        }
+        const activeEl = document.activeElement;
+        if (activeEl === weakKeysBtnRef.current || activeEl === closeBtnRef.current) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (!actionTriggeredRef.current) {
+          actionTriggeredRef.current = true;
+          onNextTest();
+        }
         return;
       }
 
@@ -296,7 +318,7 @@ export default function ResultsModal({
             onClick={onNextTest}
             className="h-[34px] px-[14px] rounded-[8px] border border-border bg-card font-ui text-[12px] font-medium text-text hover:border-text/40 transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Next Test (Tab+Enter)
+            Next Test (Enter)
           </button>
 
           <button

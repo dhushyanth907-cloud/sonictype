@@ -38,13 +38,12 @@ export default function DropdownMenu({
     return () => window.removeEventListener('resize', updateMaxHeight);
   }, [open, anchorRef]);
 
-  // Focus and scroll the selected option into view inside the menu (never scrolls page)
+  // Focus and scroll the selected (or first enabled) option into view inside the menu (never scrolls page)
   useEffect(() => {
     if (!open) return;
-    const activeIdx = Math.max(
-      0,
-      options.findIndex((opt) => opt.value === value)
-    );
+    const selectedIdx = options.findIndex((opt) => opt.value === value && !opt.disabled);
+    const firstEnabledIdx = options.findIndex((opt) => !opt.disabled);
+    const activeIdx = selectedIdx >= 0 ? selectedIdx : Math.max(0, firstEnabledIdx);
     const raf = requestAnimationFrame(() => {
       const list = listRef.current;
       const item = itemRefs.current[activeIdx];
@@ -90,10 +89,19 @@ export default function DropdownMenu({
 
   if (!open) return null;
 
+  const findNextEnabled = (startIdx, step) => {
+    const count = options.length;
+    for (let i = 1; i <= count; i += 1) {
+      const idx = (startIdx + i * step + count) % count;
+      if (!options[idx]?.disabled) return idx;
+    }
+    return startIdx;
+  };
+
   const focusItem = (idx) => {
     const list = listRef.current;
     const item = itemRefs.current[idx];
-    if (!item) return;
+    if (!item || options[idx]?.disabled) return;
     if (list) {
       const itemTop = item.offsetTop;
       const itemBottom = itemTop + item.offsetHeight;
@@ -110,19 +118,19 @@ export default function DropdownMenu({
     const count = options.length;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      focusItem((index + 1) % count);
+      focusItem(findNextEnabled(index, 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      focusItem((index - 1 + count) % count);
+      focusItem(findNextEnabled(index, -1));
     } else if (e.key === 'Home') {
       e.preventDefault();
-      focusItem(0);
+      focusItem(findNextEnabled(count - 1, 1));
     } else if (e.key === 'End') {
       e.preventDefault();
-      focusItem(count - 1);
+      focusItem(findNextEnabled(0, -1));
     } else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
       e.preventDefault();
-      onSelect(options[index].value);
+      if (!options[index]?.disabled) onSelect(options[index].value);
     } else if (e.key === 'Tab') {
       onClose({ refocus: false });
     }
@@ -139,6 +147,7 @@ export default function DropdownMenu({
     >
       {options.map((opt, index) => {
         const isSelected = active && value === opt.value;
+        const isDisabled = Boolean(opt.disabled);
         return (
           <li key={opt.value} role="none" className="m-0 p-0">
             <button
@@ -148,16 +157,21 @@ export default function DropdownMenu({
               type="button"
               role="menuitemradio"
               aria-checked={isSelected}
+              disabled={isDisabled}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onSelect(opt.value)}
+              onClick={() => {
+                if (!isDisabled) onSelect(opt.value);
+              }}
               onKeyDown={(e) => handleItemKeyDown(e, index)}
               onKeyUp={(e) => {
                 if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
               }}
-              className={`w-full h-[28px] px-[10px] font-ui text-[12px] font-medium leading-none flex items-center justify-center text-center whitespace-nowrap cursor-pointer transition-colors duration-150 focus:outline-none ${
-                isSelected
-                  ? 'text-accent bg-accent/15 hover:bg-accent/25 focus:bg-accent/25'
-                  : 'text-text bg-transparent hover:bg-accent hover:text-on-accent focus:bg-accent focus:text-on-accent'
+              className={`w-full h-[28px] px-[10px] font-ui text-[12px] font-medium leading-none flex items-center justify-center text-center whitespace-nowrap transition-colors duration-150 focus:outline-none ${
+                isDisabled
+                  ? 'opacity-40 text-label cursor-not-allowed'
+                  : isSelected
+                    ? 'cursor-pointer text-accent bg-accent/15 hover:bg-accent/25 focus:bg-accent/25'
+                    : 'cursor-pointer text-text bg-transparent hover:bg-accent hover:text-on-accent focus:bg-accent focus:text-on-accent'
               }`}
             >
               {opt.label}

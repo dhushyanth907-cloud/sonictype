@@ -912,8 +912,12 @@ export function useTypingEngine({
         return;
       }
 
-      // Esc exits Zen when Zen is on (does not restart); otherwise restarts a running test
+      // Esc exits Focus mode when on; otherwise stops a running test early
       if (e.key === 'Escape') {
+        if (e.repeat) {
+          e.preventDefault();
+          return;
+        }
         if (zenRef.current) {
           e.preventDefault();
           onExitZenRef.current?.();
@@ -921,7 +925,7 @@ export function useTypingEngine({
         }
         if (statusRef.current === 'running') {
           e.preventDefault();
-          resetTest(true);
+          stop();
           return;
         }
       }
@@ -956,7 +960,7 @@ export function useTypingEngine({
         }
       }
     },
-    [applyDeletion, disarmRestart, keepCursorAtEnd, resetTest]
+    [applyDeletion, disarmRestart, keepCursorAtEnd, resetTest, stop]
   );
 
   const handleFocus = useCallback(() => {

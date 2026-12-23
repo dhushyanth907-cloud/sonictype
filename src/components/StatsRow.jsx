@@ -81,9 +81,9 @@ export default function StatsRow({
           disabled={!canStop}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onStop}
-          className="badge-error justify-center leading-none shrink-0 cursor-pointer transition-colors duration-200 enabled:hover:bg-error/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg disabled:opacity-40 disabled:cursor-default"
+          className="badge-error normal-case justify-center leading-none shrink-0 cursor-pointer transition-colors duration-200 enabled:hover:bg-error/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg disabled:opacity-40 disabled:cursor-default"
         >
-          STOP
+          Stop (Esc)
         </button>
       </div>
     </div>

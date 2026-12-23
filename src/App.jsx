@@ -51,7 +51,7 @@ export default function App() {
   const [showFingerGuide, setShowFingerGuide] = useState(true);
 
   const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [openMenu, setOpenMenu] = useState(null); // null | 'classic' | 'words'
+  const [openMenu, setOpenMenu] = useState(null); // null | 'sound' | 'classic' | 'words'
   const [customText, setCustomText] = useState('');
   const [customVersion, setCustomVersion] = useState(0);
 
@@ -318,35 +318,62 @@ export default function App() {
     [engine.focusInput]
   );
 
+  const handleSoundMenuToggle = useCallback(() => {
+    if (openMenu === 'sound') {
+      setOpenMenu(null);
+      refocusAfterModal();
+    } else {
+      setOpenMenu('sound');
+    }
+  }, [openMenu, refocusAfterModal]);
+
+  const handleSoundMenuOpen = useCallback(() => {
+    setOpenMenu('sound');
+  }, []);
+
   const handleSoundChange = useCallback(
     (nextSound) => {
       unlockAudio();
       cancelSpeech();
       setSound(nextSound);
       saveSound(nextSound);
+      setOpenMenu(null);
 
       if (nextSound === 'voice-prompt' && !isAnyModalOpen && engine.status !== 'finished') {
         const promptChar = engine.hasStopError ? 'Backspace' : engine.expectedChar;
         if (promptChar) speakKey(promptChar);
       }
 
-      requestAnimationFrame(() => engine.focusInput());
+      refocusAfterModal();
     },
-    [engine.expectedChar, engine.focusInput, engine.hasStopError, engine.status, isAnyModalOpen]
+    [
+      engine.expectedChar,
+      engine.hasStopError,
+      engine.status,
+      isAnyModalOpen,
+      refocusAfterModal,
+    ]
   );
 
-  // Fallback Esc handler while Zen is active (paused while any modal or Words menu is open)
+  // Global Esc handler: modals and dropdown menus close first (capture phase);
+  // then exit Focus mode if active, or stop a running typing session early.
   useEffect(() => {
-    if (!zen || isTypingPaused) return;
+    if (isTypingPaused) return;
     const onWindowKeyDown = (e) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;
+      if (zen) {
         e.preventDefault();
         handleExitZen();
+        return;
+      }
+      if (engine.status === 'running') {
+        e.preventDefault();
+        engine.stop();
       }
     };
     window.addEventListener('keydown', onWindowKeyDown);
     return () => window.removeEventListener('keydown', onWindowKeyDown);
-  }, [handleExitZen, isTypingPaused, zen]);
+  }, [engine.status, engine.stop, handleExitZen, isTypingPaused, zen]);
 
   const weakKeysHint =
     mode === 'weak-keys'
@@ -360,6 +387,10 @@ export default function App() {
       <Header
         sound={sound}
         onSoundChange={handleSoundChange}
+        soundMenuOpen={openMenu === 'sound'}
+        onSoundMenuToggle={handleSoundMenuToggle}
+        onSoundMenuOpen={handleSoundMenuOpen}
+        onSoundMenuClose={handleMenuClose}
         speechSupported={speechSupported}
         zen={zen}
         onZenToggle={handleZenToggle}
