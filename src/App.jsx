@@ -51,6 +51,7 @@ export default function App() {
   const [showFingerGuide, setShowFingerGuide] = useState(true);
 
   const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState(null); // null | 'classic' | 'words'
   const [customText, setCustomText] = useState('');
   const [customVersion, setCustomVersion] = useState(0);
 
@@ -60,6 +61,7 @@ export default function App() {
   const lastSavedFinishIdRef = useRef(0);
 
   const isAnyModalOpen = customModalOpen || resultsModalOpen;
+  const isTypingPaused = isAnyModalOpen || openMenu !== null;
 
   // Apply theme attribute, persist, and update browser theme-color meta tag
   useEffect(() => {
@@ -116,7 +118,7 @@ export default function App() {
     customVersion,
     classicExerciseId,
     weakKeys: cumulativeWeakKeys,
-    paused: isAnyModalOpen,
+    paused: isTypingPaused,
     zen,
     onExitZen: exitZen,
   });
@@ -152,6 +154,7 @@ export default function App() {
 
   const handleModeChange = useCallback((nextMode) => {
     cancelSpeech();
+    setOpenMenu(null);
     if (nextMode === 'custom') {
       setCustomModalOpen(true);
       return;
@@ -160,24 +163,106 @@ export default function App() {
     saveMode(nextMode);
   }, []);
 
-  const handleClassicExerciseChange = useCallback(
-    (nextId) => {
-      cancelSpeech();
-      setClassicExerciseId(nextId);
-      saveClassicExercise(nextId);
-      requestAnimationFrame(() => engine.focusInput());
+  const handleMenuClose = useCallback(
+    ({ refocus = false } = {}) => {
+      setOpenMenu(null);
+      if (refocus) {
+        refocusAfterModal();
+      }
     },
-    [engine.focusInput]
+    [refocusAfterModal]
   );
 
-  const handleWordSetChange = useCallback(
+  const handleClassicToggle = useCallback(() => {
+    cancelSpeech();
+    if (mode !== 'classic') {
+      setOpenMenu(null);
+      setMode('classic');
+      saveMode('classic');
+      requestAnimationFrame(() => engine.focusInput());
+      return;
+    }
+    if (openMenu === 'classic') {
+      setOpenMenu(null);
+      refocusAfterModal();
+    } else {
+      setOpenMenu('classic');
+    }
+  }, [engine.focusInput, mode, openMenu, refocusAfterModal]);
+
+  const handleClassicMenuOpen = useCallback(() => {
+    cancelSpeech();
+    if (mode !== 'classic') {
+      setOpenMenu(null);
+      setMode('classic');
+      saveMode('classic');
+      requestAnimationFrame(() => engine.focusInput());
+      return;
+    }
+    setOpenMenu('classic');
+  }, [engine.focusInput, mode]);
+
+  const handleClassicExerciseSelect = useCallback(
+    (nextId) => {
+      cancelSpeech();
+      const unchanged = mode === 'classic' && classicExerciseId === nextId;
+      setClassicExerciseId(nextId);
+      saveClassicExercise(nextId);
+      setMode('classic');
+      saveMode('classic');
+      setOpenMenu(null);
+      if (unchanged) {
+        engine.resetTest(false);
+      }
+      refocusAfterModal();
+    },
+    [classicExerciseId, engine.resetTest, mode, refocusAfterModal]
+  );
+
+  const handleWordsMenuToggle = useCallback(() => {
+    cancelSpeech();
+    if (mode !== 'words') {
+      setOpenMenu(null);
+      setMode('words');
+      saveMode('words');
+      requestAnimationFrame(() => engine.focusInput());
+      return;
+    }
+    if (openMenu === 'words') {
+      setOpenMenu(null);
+      refocusAfterModal();
+    } else {
+      setOpenMenu('words');
+    }
+  }, [engine.focusInput, mode, openMenu, refocusAfterModal]);
+
+  const handleWordsMenuOpen = useCallback(() => {
+    cancelSpeech();
+    if (mode !== 'words') {
+      setOpenMenu(null);
+      setMode('words');
+      saveMode('words');
+      requestAnimationFrame(() => engine.focusInput());
+      return;
+    }
+    setOpenMenu('words');
+  }, [engine.focusInput, mode]);
+
+  const handleWordSetSelect = useCallback(
     (nextWordSet) => {
       cancelSpeech();
+      const unchanged = mode === 'words' && wordSet === nextWordSet;
       setWordSet(nextWordSet);
       saveWordSet(nextWordSet);
-      requestAnimationFrame(() => engine.focusInput());
+      setMode('words');
+      saveMode('words');
+      setOpenMenu(null);
+      if (unchanged) {
+        engine.resetTest(false);
+      }
+      refocusAfterModal();
     },
-    [engine.focusInput]
+    [engine.resetTest, mode, refocusAfterModal, wordSet]
   );
 
   const handleCloseCustomModal = useCallback(() => {
@@ -220,6 +305,7 @@ export default function App() {
   }, [engine.focusInput]);
 
   const handleZenToggle = useCallback(() => {
+    setOpenMenu(null);
     setZen((prev) => !prev);
     requestAnimationFrame(() => engine.focusInput());
   }, [engine.focusInput]);
@@ -249,9 +335,9 @@ export default function App() {
     [engine.expectedChar, engine.focusInput, engine.hasStopError, engine.status, isAnyModalOpen]
   );
 
-  // Fallback Esc handler while Zen is active (paused while any modal is open)
+  // Fallback Esc handler while Zen is active (paused while any modal or Words menu is open)
   useEffect(() => {
-    if (!zen || isAnyModalOpen) return;
+    if (!zen || isTypingPaused) return;
     const onWindowKeyDown = (e) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
@@ -260,7 +346,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onWindowKeyDown);
     return () => window.removeEventListener('keydown', onWindowKeyDown);
-  }, [handleExitZen, isAnyModalOpen, zen]);
+  }, [handleExitZen, isTypingPaused, zen]);
 
   const weakKeysHint =
     mode === 'weak-keys'
@@ -295,9 +381,15 @@ export default function App() {
             errorRule={errorRule}
             onErrorRuleChange={setErrorRule}
             classicExerciseId={classicExerciseId}
-            onClassicExerciseChange={handleClassicExerciseChange}
+            onClassicExerciseSelect={handleClassicExerciseSelect}
+            onClassicToggle={handleClassicToggle}
+            onClassicMenuOpen={handleClassicMenuOpen}
             wordSet={wordSet}
-            onWordSetChange={handleWordSetChange}
+            onWordSetSelect={handleWordSetSelect}
+            onWordsMenuToggle={handleWordsMenuToggle}
+            onWordsMenuOpen={handleWordsMenuOpen}
+            openMenu={openMenu}
+            onMenuClose={handleMenuClose}
           />
         )}
 
@@ -333,7 +425,7 @@ export default function App() {
             caretIndex={engine.caretIndex}
             author={engine.author}
             hint={weakKeysHint}
-            paused={isAnyModalOpen}
+            paused={isTypingPaused}
             zen={zen}
             focusInput={engine.focusInput}
             keepCursorAtEnd={engine.keepCursorAtEnd}

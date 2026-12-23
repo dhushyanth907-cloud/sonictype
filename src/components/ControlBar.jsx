@@ -1,12 +1,16 @@
-import { ListOrdered, Type } from 'lucide-react';
-import SegmentedControl from './SegmentedControl.jsx';
-import SelectControl from './SelectControl.jsx';
+import { useId, useRef } from 'react';
+import { ChevronDown } from 'lucide-react';
+import SegmentedControl, {
+  SEGMENT_GROUP_CLASS,
+  getSegmentItemClass,
+} from './SegmentedControl.jsx';
+import DropdownMenu from './DropdownMenu.jsx';
 import classicExercises from '../data/classicExercises.json';
 
 const WORD_SET_OPTIONS = [
   { value: 'home-row', label: 'Home Row' },
-  { value: 'top-bottom', label: 'Top/Bottom row' },
-  { value: 'mixed', label: 'Mixed words' },
+  { value: 'top-bottom', label: 'Top/Bottom' },
+  { value: 'mixed', label: 'Mixed' },
 ];
 
 const CLASSIC_EXERCISE_OPTIONS = [...classicExercises]
@@ -16,10 +20,9 @@ const CLASSIC_EXERCISE_OPTIONS = [...classicExercises]
     label: ex.label,
   }));
 
-const MODE_ITEMS = [
-  { value: 'words', label: 'Words' },
+const OTHER_MODE_ITEMS = [
   { value: 'quotes', label: 'Quotes' },
-  { value: 'para', label: 'Para' },
+  { value: 'para', label: 'Paragraphs' },
   { value: 'code', label: 'Code' },
   { value: 'weak-keys', label: 'Weak Keys' },
 ];
@@ -86,15 +89,29 @@ export default function ControlBar({
   errorRule,
   onErrorRuleChange,
   classicExerciseId = 1,
-  onClassicExerciseChange,
+  onClassicExerciseSelect,
+  onClassicToggle,
+  onClassicMenuOpen,
   wordSet = 'mixed',
-  onWordSetChange,
+  onWordSetSelect,
+  onWordsMenuToggle,
+  onWordsMenuOpen,
+  openMenu = null,
+  onMenuClose,
   hidden = false,
 }) {
+  const classicAnchorRef = useRef(null);
+  const wordsAnchorRef = useRef(null);
+  const classicMenuId = useId();
+  const wordsMenuId = useId();
+
   const isClassicActive = mode === 'classic';
   const isWordsActive = mode === 'words';
   const isCustomActive = mode === 'custom';
+  const isClassicOpen = openMenu === 'classic';
+  const isWordsOpen = openMenu === 'words';
   const isLengthDisabled = isCustomActive || isClassicActive;
+
   const lengthItems =
     mode === 'quotes'
       ? QUOTES_LENGTH_ITEMS
@@ -102,12 +119,36 @@ export default function ControlBar({
         ? PARA_LENGTH_ITEMS
         : STANDARD_LENGTH_ITEMS;
 
+  const selectedExercise = CLASSIC_EXERCISE_OPTIONS.find(
+    (opt) => opt.value === String(classicExerciseId)
+  );
+  const classicLabel = isClassicActive
+    ? (selectedExercise?.label ?? 'Classic Drills')
+    : 'Classic Drills';
+
+  const selectedWordSet = WORD_SET_OPTIONS.find((opt) => opt.value === wordSet);
+  const wordsLabel = isWordsActive ? (selectedWordSet?.label ?? 'Words') : 'Words';
+
+  const handleClassicTriggerKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!isClassicOpen) onClassicMenuOpen?.();
+    }
+  };
+
+  const handleWordsTriggerKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!isWordsOpen) onWordsMenuOpen?.();
+    }
+  };
+
   return (
     <section
       aria-label="Test controls"
       aria-hidden={hidden || undefined}
       inert={hidden || undefined}
-      className={`w-full max-w-[1040px] flex flex-col items-center gap-[8px] transition-opacity duration-200 ${
+      className={`relative z-30 w-full max-w-[1040px] flex flex-col items-center gap-[8px] transition-opacity duration-200 ${
         hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -117,41 +158,105 @@ export default function ControlBar({
             MODE
           </span>
 
-          <ModeBoxButton
-            label="Classic Drills"
-            active={isClassicActive}
-            onClick={() => onModeChange('classic')}
-          />
+          <div ref={classicAnchorRef} className="relative inline-flex w-[128px] shrink-0">
+            <button
+              type="button"
+              aria-label="Classic Drills exercise"
+              aria-pressed={isClassicActive}
+              aria-haspopup="menu"
+              aria-expanded={isClassicOpen}
+              aria-controls={isClassicOpen ? classicMenuId : undefined}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onClassicToggle}
+              onKeyDown={handleClassicTriggerKeyDown}
+              className={`inline-flex items-center justify-center gap-[6px] h-[32px] w-full px-[10px] rounded-[8px] border font-ui text-[12px] font-medium leading-none whitespace-nowrap cursor-pointer transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg ${
+                isClassicActive
+                  ? 'text-accent bg-accent/15 border-accent/30'
+                  : 'text-label bg-control border-border hover:text-text hover:border-text/40'
+              }`}
+            >
+              <span className="whitespace-nowrap">{classicLabel}</span>
+              <ChevronDown
+                className={`w-[12px] h-[12px] shrink-0 opacity-80 pointer-events-none transition-transform duration-150 ${
+                  isClassicOpen ? 'rotate-180' : ''
+                }`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </button>
 
-          {isClassicActive && (
-            <SelectControl
-              icon={ListOrdered}
+            <DropdownMenu
+              id={classicMenuId}
+              open={isClassicOpen}
+              active={isClassicActive}
               value={String(classicExerciseId)}
-              onChange={(val) => onClassicExerciseChange?.(Number(val))}
               options={CLASSIC_EXERCISE_OPTIONS}
-              ariaLabel="Exercise"
-              className="shrink-0"
+              ariaLabel="Classic Drills exercises"
+              anchorRef={classicAnchorRef}
+              onSelect={(val) => onClassicExerciseSelect?.(Number(val))}
+              onClose={onMenuClose}
             />
-          )}
+          </div>
         </div>
 
-        <SegmentedControl
-          items={MODE_ITEMS}
-          value={mode}
-          onChange={onModeChange}
-          ariaLabel="Mode"
-        />
+        <div role="group" aria-label="Mode" className={SEGMENT_GROUP_CLASS}>
+          <div ref={wordsAnchorRef} className="relative inline-flex w-[120px] shrink-0 sm:ml-[3px]">
+            <button
+              type="button"
+              aria-label="Words word set"
+              aria-pressed={isWordsActive}
+              aria-haspopup="menu"
+              aria-expanded={isWordsOpen}
+              aria-controls={isWordsOpen ? wordsMenuId : undefined}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onWordsMenuToggle}
+              onKeyDown={handleWordsTriggerKeyDown}
+              className={`${getSegmentItemClass({ active: isWordsActive })} w-full px-[10px] gap-[6px] justify-center text-center`}
+            >
+              <span className="whitespace-nowrap">{wordsLabel}</span>
+              <ChevronDown
+                className={`w-[12px] h-[12px] shrink-0 opacity-80 pointer-events-none transition-transform duration-150 ${
+                  isWordsOpen ? 'rotate-180' : ''
+                }`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </button>
 
-        {isWordsActive && (
-          <SelectControl
-            icon={Type}
-            value={wordSet}
-            onChange={(val) => onWordSetChange?.(val)}
-            options={WORD_SET_OPTIONS}
-            ariaLabel="Word set"
-            className="shrink-0"
-          />
-        )}
+            <DropdownMenu
+              id={wordsMenuId}
+              open={isWordsOpen}
+              active={isWordsActive}
+              value={wordSet}
+              options={WORD_SET_OPTIONS}
+              ariaLabel="Words word set"
+              anchorRef={wordsAnchorRef}
+              onSelect={(val) => onWordSetSelect?.(val)}
+              onClose={onMenuClose}
+            />
+          </div>
+
+          {OTHER_MODE_ITEMS.map((item) => {
+            const isActive = mode === item.value;
+            return (
+              <div key={item.value} className="contents">
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block w-px h-[14px] bg-border/60 mx-[4px] shrink-0"
+                />
+                <button
+                  type="button"
+                  aria-pressed={isActive}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => onModeChange(item.value)}
+                  className={getSegmentItemClass({ active: isActive })}
+                >
+                  {item.label}
+                </button>
+              </div>
+            );
+          })}
+        </div>
 
         <ModeBoxButton
           label="Custom"

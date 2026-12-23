@@ -1,3 +1,18 @@
+export const SEGMENT_GROUP_CLASS =
+  'inline-flex flex-wrap items-center justify-center gap-[2px] min-h-[32px] p-[3px] rounded-[8px] border border-border bg-control transition-[opacity,background-color,border-color] duration-200';
+
+export function getSegmentItemClass({ active, disabled = false, groupDisabled = false }) {
+  const base =
+    'h-[24px] px-[10px] rounded-[6px] border font-ui text-[12px] font-medium leading-none whitespace-nowrap inline-flex items-center justify-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg';
+  if (disabled && !groupDisabled) {
+    return `${base} opacity-35 pointer-events-none cursor-not-allowed text-label border-transparent`;
+  }
+  if (active) {
+    return `${base} cursor-pointer text-accent bg-accent/15 border-accent/30`;
+  }
+  return `${base} cursor-pointer text-label bg-transparent border-transparent hover:text-text`;
+}
+
 export default function SegmentedControl({
   items,
   value,
@@ -11,7 +26,7 @@ export default function SegmentedControl({
       role="group"
       aria-label={ariaLabel}
       aria-disabled={disabled || undefined}
-      className={`inline-flex flex-wrap items-center justify-center gap-[2px] min-h-[32px] p-[3px] rounded-[8px] border border-border bg-control transition-[opacity,background-color,border-color] duration-200 ${
+      className={`${SEGMENT_GROUP_CLASS} ${
         disabled ? 'opacity-40 pointer-events-none' : ''
       } ${className}`}
     >
@@ -37,13 +52,11 @@ export default function SegmentedControl({
             aria-pressed={isActive}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onChange(item.value)}
-            className={`h-[24px] px-[10px] rounded-[6px] border font-ui text-[12px] font-medium leading-none whitespace-nowrap inline-flex items-center justify-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg ${
-              isItemDisabled && !disabled
-                ? 'opacity-35 pointer-events-none cursor-not-allowed text-label border-transparent'
-                : isActive
-                  ? 'cursor-pointer text-accent bg-accent/15 border-accent/30'
-                  : 'cursor-pointer text-label bg-transparent border-transparent hover:text-text'
-            }`}
+            className={getSegmentItemClass({
+              active: isActive,
+              disabled: isItemDisabled,
+              groupDisabled: disabled,
+            })}
           >
             {item.label}
           </button>

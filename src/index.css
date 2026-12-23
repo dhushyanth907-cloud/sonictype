@@ -126,6 +126,7 @@
   select option {
     background-color: var(--modal);
     color: var(--text);
+    text-align: center;
   }
 }
 

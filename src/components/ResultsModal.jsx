@@ -10,7 +10,7 @@ const MODE_LABELS = {
   'top-bottom': 'TOP/BOTTOM',
   words: 'WORDS',
   quotes: 'QUOTES',
-  para: 'PARA',
+  para: 'PARAGRAPHS',
   code: 'CODE',
   custom: 'CUSTOM',
   'weak-keys': 'WEAK KEYS',
@@ -19,8 +19,8 @@ const MODE_LABELS = {
 
 const WORD_SET_LABELS = {
   'home-row': 'HOME ROW',
-  'top-bottom': 'TOP/BOTTOM ROW',
-  mixed: 'MIXED WORDS',
+  'top-bottom': 'TOP/BOTTOM',
+  mixed: 'MIXED',
 };
 
 function formatBadge(mode, length, classicExerciseId = 1, wordSet = 'mixed') {
@@ -37,9 +37,9 @@ function formatBadge(mode, length, classicExerciseId = 1, wordSet = 'mixed') {
     return `QUOTES / ${length.toUpperCase()}`;
   }
   if (mode === 'para') {
-    if (length === '1para') return 'PARA / 1 PARA';
-    if (length === '3paras') return 'PARA / 3 PARAS';
-    return `PARA / ${length.toUpperCase()}`;
+    if (length === '1para') return 'PARAGRAPHS / 1 PARA';
+    if (length === '3paras') return 'PARAGRAPHS / 3 PARAS';
+    return `PARAGRAPHS / ${length.toUpperCase()}`;
   }
   return `${modeLabel} / ${length.toUpperCase()}`;
 }
