@@ -13,11 +13,13 @@ const MODE_LABELS = {
   code: 'CODE',
   custom: 'CUSTOM',
   'weak-keys': 'WEAK KEYS',
+  classic: 'CLASSIC DRILLS',
 };
 
-function formatBadge(mode, length) {
+function formatBadge(mode, length, classicExerciseId = 1) {
   const modeLabel = MODE_LABELS[mode] || mode.toUpperCase();
   if (mode === 'custom') return modeLabel;
+  if (mode === 'classic') return `${modeLabel} / EX ${classicExerciseId}`;
   if (mode === 'quotes') {
     return length === 'single' ? 'QUOTES / SINGLE' : `QUOTES / ${length.toUpperCase()}`;
   }
@@ -29,6 +31,7 @@ export default function ResultsModal({
   results,
   mode,
   length,
+  classicExerciseId = 1,
   savedSummary,
   onNextTest,
   onPracticeWeakKeys,
@@ -102,10 +105,11 @@ export default function ResultsModal({
 
   if (!isOpen || !results) return null;
 
-  const badge = formatBadge(mode, length);
+  const badge = formatBadge(mode, length, classicExerciseId);
+  const endedEarly = Boolean(results.endedEarly);
   const timeDisplay = formatClock(Math.round((results.elapsedMs ?? 0) / 1000));
   const bestWpm = savedSummary?.bestWpm ?? results.wpm;
-  const isNewBest = Boolean(savedSummary?.isNewBest);
+  const isNewBest = !endedEarly && Boolean(savedSummary?.isNewBest);
   const streakCount = savedSummary?.displayStreak ?? 0;
   const streakLabel = `${streakCount} ${streakCount === 1 ? 'day' : 'days'}`;
 
@@ -123,8 +127,12 @@ export default function ResultsModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-accent leading-none">
-              SESSION COMPLETE
+            <span
+              className={`text-[10px] font-bold uppercase tracking-[0.06em] leading-none ${
+                endedEarly ? 'text-error' : 'text-accent'
+              }`}
+            >
+              {endedEarly ? 'SESSION STOPPED' : 'SESSION COMPLETE'}
             </span>
             <h2
               id="results-modal-title"
@@ -134,7 +142,12 @@ export default function ResultsModal({
             </h2>
           </div>
 
-          <div className="flex items-center gap-[8px] shrink-0">
+          <div className="flex items-center gap-[8px] flex-wrap justify-end shrink-0">
+            {endedEarly && (
+              <span className="badge-error">
+                ENDED EARLY
+              </span>
+            )}
             <span className="inline-flex items-center h-[24px] px-[10px] rounded-[6px] border border-border bg-control font-ui text-[10px] font-bold uppercase tracking-[0.05em] text-label whitespace-nowrap">
               {badge}
             </span>

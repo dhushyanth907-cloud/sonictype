@@ -1,4 +1,14 @@
+import { ListOrdered } from 'lucide-react';
 import SegmentedControl from './SegmentedControl.jsx';
+import SelectControl from './SelectControl.jsx';
+import classicExercises from '../data/classicExercises.json';
+
+const CLASSIC_EXERCISE_OPTIONS = [...classicExercises]
+  .sort((a, b) => a.id - b.id)
+  .map((ex) => ({
+    value: String(ex.id),
+    label: ex.label,
+  }));
 
 const MODE_ITEMS = [
   { value: 'home-row', label: 'Home Row' },
@@ -6,9 +16,26 @@ const MODE_ITEMS = [
   { value: 'words', label: 'Words' },
   { value: 'quotes', label: 'Quotes' },
   { value: 'code', label: 'Code' },
-  { value: 'custom', label: 'Custom' },
   { value: 'weak-keys', label: 'Weak Keys' },
 ];
+
+function ModeBoxButton({ label, active, onClick }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={`h-[32px] px-[12px] rounded-[8px] border font-ui text-[12px] font-medium leading-none whitespace-nowrap inline-flex items-center justify-center shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg ${
+        active
+          ? 'text-accent bg-accent/15 border-accent/30'
+          : 'text-label bg-control border-border hover:text-text hover:border-text/40'
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
 
 const STANDARD_LENGTH_ITEMS = [
   { value: '15s', label: '15s' },
@@ -46,9 +73,13 @@ export default function ControlBar({
   onLengthChange,
   errorRule,
   onErrorRuleChange,
+  classicExerciseId = 1,
+  onClassicExerciseChange,
   hidden = false,
 }) {
-  const isLengthDisabled = mode === 'custom';
+  const isClassicActive = mode === 'classic';
+  const isCustomActive = mode === 'custom';
+  const isLengthDisabled = isCustomActive || isClassicActive;
   const lengthItems = mode === 'quotes' ? QUOTES_LENGTH_ITEMS : STANDARD_LENGTH_ITEMS;
 
   return (
@@ -61,14 +92,40 @@ export default function ControlBar({
       }`}
     >
       <div className="flex flex-wrap items-center justify-center gap-x-[10px] gap-y-2 max-w-full">
-        <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-label select-none shrink-0 transition-colors duration-200">
-          MODE
-        </span>
+        <div className="inline-flex flex-wrap items-center justify-center gap-[10px] max-w-full">
+          <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-label select-none shrink-0 transition-colors duration-200">
+            MODE
+          </span>
+
+          <ModeBoxButton
+            label="Classic Drills"
+            active={isClassicActive}
+            onClick={() => onModeChange('classic')}
+          />
+
+          {isClassicActive && (
+            <SelectControl
+              icon={ListOrdered}
+              value={String(classicExerciseId)}
+              onChange={(val) => onClassicExerciseChange?.(Number(val))}
+              options={CLASSIC_EXERCISE_OPTIONS}
+              ariaLabel="Exercise"
+              className="shrink-0"
+            />
+          )}
+        </div>
+
         <SegmentedControl
           items={MODE_ITEMS}
           value={mode}
           onChange={onModeChange}
           ariaLabel="Mode"
+        />
+
+        <ModeBoxButton
+          label="Custom"
+          active={isCustomActive}
+          onClick={() => onModeChange('custom')}
         />
       </div>
 

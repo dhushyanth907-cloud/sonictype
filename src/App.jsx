@@ -12,10 +12,12 @@ import { useTypingEngine } from './hooks/useTypingEngine.js';
 import { unlockAudio } from './audio/synth.js';
 import { cancelSpeech, isSpeechSupported, speakKey } from './audio/speech.js';
 import {
+  loadClassicExercise,
   loadSound,
   loadTheme,
   loadWeakKeys,
   recordFinishedTest,
+  saveClassicExercise,
   saveSound,
   saveTheme,
 } from './utils/storage.js';
@@ -29,6 +31,7 @@ export default function App() {
   const [mode, setMode] = useState('words');
   const [length, setLength] = useState('30s');
   const [quotesLength, setQuotesLength] = useState('single');
+  const [classicExerciseId, setClassicExerciseId] = useState(() => loadClassicExercise());
   const [errorRule, setErrorRule] = useState('flow');
   const [sound, setSound] = useState(() => {
     const saved = loadSound();
@@ -95,6 +98,7 @@ export default function App() {
     sound,
     customText,
     customVersion,
+    classicExerciseId,
     weakKeys: cumulativeWeakKeys,
     paused: isAnyModalOpen,
     zen,
@@ -112,6 +116,7 @@ export default function App() {
       wpm: res.wpm,
       weakKeys: res.weakKeys,
       mistakePairs: res.mistakePairs,
+      endedEarly: Boolean(res.endedEarly),
     });
 
     setSavedSummary({
@@ -137,6 +142,16 @@ export default function App() {
     }
     setMode(nextMode);
   }, []);
+
+  const handleClassicExerciseChange = useCallback(
+    (nextId) => {
+      cancelSpeech();
+      setClassicExerciseId(nextId);
+      saveClassicExercise(nextId);
+      requestAnimationFrame(() => engine.focusInput());
+    },
+    [engine.focusInput]
+  );
 
   const handleCloseCustomModal = useCallback(() => {
     setCustomModalOpen(false);
@@ -247,6 +262,8 @@ export default function App() {
             onLengthChange={handleLengthChange}
             errorRule={errorRule}
             onErrorRuleChange={setErrorRule}
+            classicExerciseId={classicExerciseId}
+            onClassicExerciseChange={handleClassicExerciseChange}
           />
         )}
 
@@ -258,6 +275,7 @@ export default function App() {
               isTimed={engine.isTimed}
               completedWords={engine.completedWords}
               totalWords={engine.totalWords}
+              onStop={engine.stop}
             />
           </div>
         )}
@@ -324,6 +342,7 @@ export default function App() {
         results={engine.results}
         mode={mode}
         length={activeLength}
+        classicExerciseId={classicExerciseId}
         savedSummary={savedSummary}
         onNextTest={handleNextTest}
         onPracticeWeakKeys={handlePracticeWeakKeys}

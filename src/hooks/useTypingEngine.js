@@ -17,7 +17,7 @@ const FOCUS_APPEND_BUFFER_CHARS = 950;
 const TICK_INTERVAL_MS = 200;
 
 function getTestConfig(mode, length) {
-  if (mode === 'custom') {
+  if (mode === 'custom' || mode === 'classic') {
     return { isTimed: false, durationSeconds: null, wordCount: null };
   }
   if (mode === 'quotes' && length === 'single') {
@@ -39,12 +39,21 @@ function getAuthorAtCursor(quoteRanges, cursorIndex) {
   return quoteRanges[quoteRanges.length - 1].author;
 }
 
-function createInitialPayload(mode, config, customText, weakKeys, lastItem = '', expanded = false) {
+function createInitialPayload(
+  mode,
+  config,
+  customText,
+  classicExerciseId,
+  weakKeys,
+  lastItem = '',
+  expanded = false
+) {
   return generateText({
     mode,
     isTimed: config.isTimed,
     wordCount: config.wordCount ?? 25,
     customText,
+    classicExerciseId,
     weakKeys,
     lastItem,
     append: false,
@@ -107,15 +116,18 @@ export function useTypingEngine({
   sound = 'mech',
   customText = '',
   customVersion = 0,
+  classicExerciseId = 1,
   weakKeys = {},
   paused = false,
   zen = false,
   onExitZen = null,
 }) {
   const config = getTestConfig(mode, length);
-  const configKey = `${mode}|${length}|${errorRule}|${customVersion}`;
+  const configKey = `${mode}|${length}|${errorRule}|${customVersion}|${classicExerciseId}`;
 
-  const [initialPayload] = useState(() => createInitialPayload(mode, config, customText, weakKeys));
+  const [initialPayload] = useState(() =>
+    createInitialPayload(mode, config, customText, classicExerciseId, weakKeys)
+  );
   const [targetText, setTargetText] = useState(initialPayload.text);
   const [quoteRanges, setQuoteRanges] = useState(initialPayload.quoteRanges || []);
   const [focusKeys, setFocusKeys] = useState(initialPayload.focusKeys || []);
@@ -137,6 +149,7 @@ export function useTypingEngine({
   const errorRuleRef = useRef(errorRule);
   const soundRef = useRef(sound);
   const customTextRef = useRef(customText);
+  const classicExerciseIdRef = useRef(classicExerciseId);
   const weakKeysRef = useRef(weakKeys);
   const pausedRef = useRef(paused);
   const zenRef = useRef(zen);
@@ -163,6 +176,7 @@ export function useTypingEngine({
   errorRuleRef.current = errorRule;
   soundRef.current = sound;
   customTextRef.current = customText;
+  classicExerciseIdRef.current = classicExerciseId;
   weakKeysRef.current = weakKeys;
   pausedRef.current = paused;
   zenRef.current = zen;
@@ -221,7 +235,7 @@ export function useTypingEngine({
   }, []);
 
   const finishTest = useCallback(
-    (forcedElapsedMs = null) => {
+    (forcedElapsedMs = null, { endedEarly = false } = {}) => {
       if (statusRef.current === 'finished') return;
       clearTimer();
       cancelSpeech();
@@ -248,12 +262,13 @@ export function useTypingEngine({
         totalKeystrokesRef.current
       );
 
-      const finalSecond = cfg.isTimed
-        ? cfg.durationSeconds
-        : Math.max(1, Math.ceil(elapsedMs / 1000));
+      const finalSecond =
+        cfg.isTimed && !endedEarly
+          ? cfg.durationSeconds
+          : Math.max(1, Math.ceil(elapsedMs / 1000));
 
       const analytics = analyticsRef.current;
-      if (cfg.isTimed) {
+      if (cfg.isTimed && !endedEarly) {
         while (lastSampledSecondRef.current < finalSecond) {
           lastSampledSecondRef.current += 1;
           const isLast = lastSampledSecondRef.current === finalSecond;
@@ -265,18 +280,30 @@ export function useTypingEngine({
           if (isLast) errorsThisSecondRef.current = 0;
         }
       } else if (finalSecond > lastSampledSecondRef.current) {
-        lastSampledSecondRef.current = finalSecond;
-        analytics.samples.push({
-          second: finalSecond,
-          wpm,
-          errors: errorsThisSecondRef.current,
-        });
-        errorsThisSecondRef.current = 0;
+        while (lastSampledSecondRef.current < finalSecond) {
+          lastSampledSecondRef.current += 1;
+          const isLast = lastSampledSecondRef.current === finalSecond;
+          analytics.samples.push({
+            second: lastSampledSecondRef.current,
+            wpm: isLast ? wpm : calculateWpm(correctChars, lastSampledSecondRef.current * 1000),
+            errors: isLast ? errorsThisSecondRef.current : 0,
+          });
+          if (isLast) errorsThisSecondRef.current = 0;
+        }
       }
 
-      const elapsedSeconds = cfg.isTimed ? cfg.durationSeconds : Math.floor(elapsedMs / 1000);
-      const remainingSeconds = cfg.isTimed ? 0 : null;
-      const progress = 100;
+      const elapsedSeconds =
+        cfg.isTimed && !endedEarly
+          ? cfg.durationSeconds
+          : Math.floor(elapsedMs / 1000);
+      const remainingSeconds = cfg.isTimed
+        ? endedEarly
+          ? Math.max(0, cfg.durationSeconds - elapsedSeconds)
+          : 0
+        : null;
+      const progress = endedEarly
+        ? computeProgress(userInputRef.current, targetTextRef.current, elapsedSeconds, cfg)
+        : 100;
 
       const finalStats = {
         wpm,
@@ -296,6 +323,7 @@ export function useTypingEngine({
       setResults({
         ...finalStats,
         finishId: finishIdRef.current,
+        endedEarly: Boolean(endedEarly),
         elapsedMs,
         finalCorrect: correctChars,
         wrongKeystrokes,
@@ -308,8 +336,13 @@ export function useTypingEngine({
         correctKeystrokes: correctKeystrokesRef.current,
       });
     },
-    [clearTimer]
+    [clearTimer, computeProgress]
   );
+
+  const stop = useCallback(() => {
+    if (statusRef.current !== 'running') return;
+    finishTest(null, { endedEarly: true });
+  }, [finishTest]);
 
   const tick = useCallback(() => {
     if (statusRef.current !== 'running' || startTimeRef.current === null) return;
@@ -391,6 +424,7 @@ export function useTypingEngine({
         modeRef.current,
         cfg,
         customTextRef.current,
+        classicExerciseIdRef.current,
         weakKeysRef.current,
         lastItemRef.current,
         zenRef.current
@@ -872,5 +906,6 @@ export function useTypingEngine({
     handleFocus,
     handleBlur,
     resetTest,
+    stop,
   };
 }

@@ -97,6 +97,7 @@
   --color-heat-mid: var(--heat-mid);
   --color-heat-high: var(--heat-high);
 
+  --font-brand: "Chillax", "Satoshi", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: "Satoshi", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-ui: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -169,6 +170,12 @@
     color-mix(in oklab, var(--muted) 55%, transparent)
   );
   box-shadow: 0 1px 1px color-mix(in oklab, var(--bg) 60%, transparent);
+}
+
+@layer components {
+  .badge-error {
+    @apply inline-flex items-center h-[24px] px-[10px] rounded-[6px] border border-error/40 bg-error/10 font-ui text-[10px] font-bold uppercase tracking-[0.05em] text-error whitespace-nowrap;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

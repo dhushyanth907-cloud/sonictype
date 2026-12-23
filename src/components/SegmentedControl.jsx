@@ -11,7 +11,7 @@ export default function SegmentedControl({
       role="group"
       aria-label={ariaLabel}
       aria-disabled={disabled || undefined}
-      className={`inline-flex flex-wrap items-center gap-[2px] min-h-[32px] p-[3px] rounded-[8px] border border-border bg-control transition-[opacity,background-color,border-color] duration-200 ${
+      className={`inline-flex flex-wrap items-center justify-center gap-[2px] min-h-[32px] p-[3px] rounded-[8px] border border-border bg-control transition-[opacity,background-color,border-color] duration-200 ${
         disabled ? 'opacity-40 pointer-events-none' : ''
       } ${className}`}
     >

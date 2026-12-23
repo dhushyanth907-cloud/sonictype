@@ -5,6 +5,7 @@ const KEYS = {
   streak: 'sonictype_streak',
   weakKeys: 'sonictype_weak_keys',
   mistakePairs: 'sonictype_mistake_pairs',
+  classicExercise: 'sonictype_classic_exercise',
 };
 
 const VALID_THEMES = new Set(['dark', 'light']);
@@ -109,6 +110,28 @@ export function saveSound(sound) {
   }
 }
 
+export function loadClassicExercise() {
+  try {
+    const raw = localStorage.getItem(KEYS.classicExercise);
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 15) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 1;
+}
+
+export function saveClassicExercise(id) {
+  if (!Number.isInteger(id) || id < 1 || id > 15) return;
+  try {
+    localStorage.setItem(KEYS.classicExercise, String(id));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function loadBestWpm() {
   const raw = readJson(KEYS.bestWpm, {});
   return sanitizeCountMap(raw);
@@ -182,23 +205,36 @@ export function computeNextStreak(prevStreak, now = new Date()) {
 }
 
 /**
- * Persists a completed test's stats exactly once.
+ * Persists a finished test's stats once.
+ * Ended-early runs still save weakKeys and mistakePairs, but do NOT update
+ * personal best WPM or the practice streak.
  * Returns { bestWpm, isNewBest, streak, displayStreak, weakKeys, mistakePairs }.
  */
-export function recordFinishedTest({ mode, wpm, weakKeys, mistakePairs }, now = new Date()) {
+export function recordFinishedTest(
+  { mode, wpm, weakKeys, mistakePairs, endedEarly = false },
+  now = new Date()
+) {
   const allBest = loadBestWpm();
   const prevBest = allBest[mode] || 0;
   const safeWpm = Math.max(0, Math.round(wpm || 0));
-  const isNewBest = safeWpm > prevBest;
-  const nextBest = isNewBest ? safeWpm : prevBest;
 
-  if (isNewBest) {
-    allBest[mode] = nextBest;
-    writeJson(KEYS.bestWpm, allBest);
+  let isNewBest = false;
+  let nextBest = prevBest;
+  if (!endedEarly) {
+    isNewBest = safeWpm > prevBest;
+    nextBest = isNewBest ? safeWpm : prevBest;
+    if (isNewBest) {
+      allBest[mode] = nextBest;
+      writeJson(KEYS.bestWpm, allBest);
+    }
   }
 
-  const nextStreak = computeNextStreak(loadStreak(), now);
-  writeJson(KEYS.streak, nextStreak);
+  const prevStreak = loadStreak();
+  let nextStreak = prevStreak;
+  if (!endedEarly) {
+    nextStreak = computeNextStreak(prevStreak, now);
+    writeJson(KEYS.streak, nextStreak);
+  }
 
   const nextWeakKeys = mergeCountMaps(loadWeakKeys(), weakKeys);
   writeJson(KEYS.weakKeys, nextWeakKeys);

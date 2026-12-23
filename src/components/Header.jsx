@@ -1,4 +1,5 @@
-import { Volume2, ChevronDown, EyeOff, Moon, Sun } from 'lucide-react';
+import { Volume2, EyeOff, Moon, Sun } from 'lucide-react';
+import SelectControl from './SelectControl.jsx';
 
 const SOUND_OPTIONS = [
   { value: 'mech', label: 'Mech', isVoice: false },
@@ -20,7 +21,7 @@ export default function Header({
 }) {
   return (
     <header
-      className={`h-[56px] w-full shrink-0 px-4 sm:px-[54px] border-b transition-colors duration-200 flex items-center justify-between gap-3 ${
+      className={`min-h-[56px] w-full shrink-0 px-4 py-2 sm:py-0 sm:h-[56px] sm:px-[54px] border-b transition-colors duration-200 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${
         zen ? 'border-transparent' : 'border-border/50'
       }`}
     >
@@ -32,7 +33,7 @@ export default function Header({
           height="27"
           className="w-[27px] h-[27px] block shrink-0"
         />
-        <span className="font-display font-bold text-[20px] leading-none tracking-[-0.02em] text-text select-none transition-colors duration-200">
+        <span className="font-brand font-semibold text-[20px] leading-none tracking-[-0.02em] text-text select-none transition-colors duration-200">
           sonictype
         </span>
       </div>
@@ -44,34 +45,17 @@ export default function Header({
           zen ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
       >
-        <div className="relative inline-flex items-center h-[30px] min-w-[84px] rounded-[8px] border border-border bg-control transition-colors duration-200 hover:border-text/40 focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-1 focus-within:ring-offset-bg">
-          <Volume2
-            className="w-[14px] h-[14px] text-label absolute left-[9px] pointer-events-none transition-colors duration-200"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <select
-            value={sound}
-            onChange={(e) => onSoundChange(e.target.value)}
-            aria-label="Sound profile"
-            className="appearance-none bg-transparent h-full w-full pl-[28px] pr-[26px] rounded-[8px] font-ui text-[12px] font-medium text-text cursor-pointer focus:outline-none transition-colors duration-200"
-          >
-            {SOUND_OPTIONS.map((opt) => (
-              <option
-                key={opt.value}
-                value={opt.value}
-                disabled={opt.isVoice && !speechSupported}
-              >
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            className="w-[13px] h-[13px] text-label absolute right-[8px] pointer-events-none transition-colors duration-200"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </div>
+        <SelectControl
+          icon={Volume2}
+          value={sound}
+          onChange={onSoundChange}
+          ariaLabel="Sound profile"
+          options={SOUND_OPTIONS.map((opt) => ({
+            value: opt.value,
+            label: opt.label,
+            disabled: opt.isVoice && !speechSupported,
+          }))}
+        />
 
         <button
           type="button"

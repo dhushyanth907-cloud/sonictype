@@ -110,11 +110,7 @@ export default function VirtualKeyboard({
         hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="w-full flex items-center justify-between gap-3 mb-[6px]">
-        <span className="font-ui text-[11px] font-medium tracking-[0.04em] text-label select-none whitespace-nowrap transition-colors duration-200">
-          VIRTUAL KEYBOARD <span className="mx-1 text-border">|</span> ANSI &bull; US
-        </span>
-
+      <div className="w-full flex items-center justify-end gap-3 mb-[6px]">
         <div className="flex items-center gap-[8px] shrink-0">
           <span
             id="finger-guide-label"

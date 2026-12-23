@@ -3,6 +3,7 @@ import { UNIQUE_HOME_ROW } from '../data/homeRow.js';
 import { UNIQUE_TOP_BOTTOM } from '../data/topBottom.js';
 import { QUOTES } from '../data/quotes.js';
 import { CODE_SNIPPETS } from '../data/code.js';
+import classicExercises from '../data/classicExercises.json';
 import { getTopWeakKeys } from './stats.js';
 
 export const CUSTOM_TEXT_MAX_LENGTH = 5000;
@@ -222,12 +223,25 @@ export function generateText({
   isTimed = false,
   wordCount = 25,
   customText = '',
+  classicExerciseId = 1,
   weakKeys = {},
   lastItem = '',
   append = false,
   baseOffset = 0,
   expanded = false,
 }) {
+  if (mode === 'classic') {
+    const exercise =
+      classicExercises.find((ex) => ex.id === classicExerciseId) || classicExercises[0];
+    return {
+      text: exercise ? exercise.text : '',
+      author: null,
+      lastItem: null,
+      focusKeys: [],
+      quoteRanges: [],
+    };
+  }
+
   if (mode === 'custom') {
     return {
       text: cleanCustomText(customText),

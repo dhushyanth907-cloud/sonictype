@@ -1,11 +1,15 @@
 import { formatClock } from '../utils/stats.js';
 
+const STAT_LABEL_CLASS =
+  'font-ui text-[10px] font-medium uppercase tracking-[0.06em] text-label transition-colors duration-200';
+
 export default function StatsRow({
   stats,
   status,
   isTimed,
   completedWords,
   totalWords,
+  onStop,
   hidden = false,
 }) {
   const timeValue = isTimed
@@ -17,6 +21,7 @@ export default function StatsRow({
     : `${completedWords ?? 0} / ${totalWords ?? 0} words`;
 
   const progress = Math.min(100, Math.max(0, stats.progress ?? 0));
+  const canStop = status === 'running';
 
   return (
     <div
@@ -27,34 +32,28 @@ export default function StatsRow({
     >
       <div className="flex items-baseline gap-[22px]">
         <div className="flex items-baseline gap-[7px]">
-          <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-label transition-colors duration-200">
-            WPM
-          </span>
+          <span className={STAT_LABEL_CLASS}>WPM</span>
           <span className="font-display font-medium text-[18px] leading-none tabular-nums text-text">
             {stats.wpm}
           </span>
         </div>
 
         <div className="flex items-baseline gap-[7px]">
-          <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-label transition-colors duration-200">
-            ACC
-          </span>
+          <span className={STAT_LABEL_CLASS}>ACC</span>
           <span className="font-display font-medium text-[18px] leading-none tabular-nums text-text">
             {stats.accuracy}%
           </span>
         </div>
 
         <div className="flex items-baseline gap-[7px]">
-          <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-label transition-colors duration-200">
-            TIME
-          </span>
+          <span className={STAT_LABEL_CLASS}>TIME</span>
           <span className="font-display font-medium text-[18px] leading-none tabular-nums text-accent">
             {timeValue}
           </span>
         </div>
       </div>
 
-      <div className="flex items-center gap-[10px]">
+      <div className="flex items-center gap-[10px] shrink-0">
         <span className="text-[11px] font-medium tabular-nums whitespace-nowrap text-label transition-colors duration-200">
           {rightLabel}
         </span>
@@ -71,6 +70,16 @@ export default function StatsRow({
             className="h-full rounded-full bg-accent transition-[width] duration-150"
           />
         </div>
+        <button
+          type="button"
+          aria-label="Stop test"
+          disabled={!canStop}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onStop}
+          className="badge-error justify-center leading-none shrink-0 cursor-pointer transition-colors duration-200 enabled:hover:bg-error/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg disabled:opacity-40 disabled:cursor-default"
+        >
+          STOP
+        </button>
       </div>
     </div>
   );
