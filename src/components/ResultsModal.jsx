@@ -10,18 +10,36 @@ const MODE_LABELS = {
   'top-bottom': 'TOP/BOTTOM',
   words: 'WORDS',
   quotes: 'QUOTES',
+  para: 'PARA',
   code: 'CODE',
   custom: 'CUSTOM',
   'weak-keys': 'WEAK KEYS',
   classic: 'CLASSIC DRILLS',
 };
 
-function formatBadge(mode, length, classicExerciseId = 1) {
+const WORD_SET_LABELS = {
+  'home-row': 'HOME ROW',
+  'top-bottom': 'TOP/BOTTOM ROW',
+  mixed: 'MIXED WORDS',
+};
+
+function formatBadge(mode, length, classicExerciseId = 1, wordSet = 'mixed') {
   const modeLabel = MODE_LABELS[mode] || mode.toUpperCase();
   if (mode === 'custom') return modeLabel;
   if (mode === 'classic') return `${modeLabel} / EX ${classicExerciseId}`;
+  if (mode === 'words') {
+    const setLabel = WORD_SET_LABELS[wordSet] || WORD_SET_LABELS.mixed;
+    return `${modeLabel}: ${setLabel} / ${length.toUpperCase()}`;
+  }
   if (mode === 'quotes') {
-    return length === 'single' ? 'QUOTES / SINGLE' : `QUOTES / ${length.toUpperCase()}`;
+    if (length === 'single') return 'QUOTES / SINGLE';
+    if (length === '5quotes') return 'QUOTES / 5 QUOTES';
+    return `QUOTES / ${length.toUpperCase()}`;
+  }
+  if (mode === 'para') {
+    if (length === '1para') return 'PARA / 1 PARA';
+    if (length === '3paras') return 'PARA / 3 PARAS';
+    return `PARA / ${length.toUpperCase()}`;
   }
   return `${modeLabel} / ${length.toUpperCase()}`;
 }
@@ -32,6 +50,7 @@ export default function ResultsModal({
   mode,
   length,
   classicExerciseId = 1,
+  wordSet = 'mixed',
   savedSummary,
   onNextTest,
   onPracticeWeakKeys,
@@ -105,7 +124,7 @@ export default function ResultsModal({
 
   if (!isOpen || !results) return null;
 
-  const badge = formatBadge(mode, length, classicExerciseId);
+  const badge = formatBadge(mode, length, classicExerciseId, wordSet);
   const endedEarly = Boolean(results.endedEarly);
   const timeDisplay = formatClock(Math.round((results.elapsedMs ?? 0) / 1000));
   const bestWpm = savedSummary?.bestWpm ?? results.wpm;

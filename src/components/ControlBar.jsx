@@ -1,7 +1,13 @@
-import { ListOrdered } from 'lucide-react';
+import { ListOrdered, Type } from 'lucide-react';
 import SegmentedControl from './SegmentedControl.jsx';
 import SelectControl from './SelectControl.jsx';
 import classicExercises from '../data/classicExercises.json';
+
+const WORD_SET_OPTIONS = [
+  { value: 'home-row', label: 'Home Row' },
+  { value: 'top-bottom', label: 'Top/Bottom row' },
+  { value: 'mixed', label: 'Mixed words' },
+];
 
 const CLASSIC_EXERCISE_OPTIONS = [...classicExercises]
   .sort((a, b) => a.id - b.id)
@@ -11,10 +17,9 @@ const CLASSIC_EXERCISE_OPTIONS = [...classicExercises]
   }));
 
 const MODE_ITEMS = [
-  { value: 'home-row', label: 'Home Row' },
-  { value: 'top-bottom', label: 'Top/Bottom' },
   { value: 'words', label: 'Words' },
   { value: 'quotes', label: 'Quotes' },
+  { value: 'para', label: 'Para' },
   { value: 'code', label: 'Code' },
   { value: 'weak-keys', label: 'Weak Keys' },
 ];
@@ -49,16 +54,23 @@ const STANDARD_LENGTH_ITEMS = [
 ];
 
 const QUOTES_LENGTH_ITEMS = [
-  { value: 'single', label: '1 Quote' },
-  { divider: true },
   { value: '15s', label: '15s' },
   { value: '30s', label: '30s' },
   { value: '60s', label: '60s' },
   { value: '120s', label: '120s' },
   { divider: true },
-  { value: '10w', label: '10w', disabled: true },
-  { value: '25w', label: '25w', disabled: true },
-  { value: '50w', label: '50w', disabled: true },
+  { value: 'single', label: '1 Quote' },
+  { value: '5quotes', label: '5 Quotes' },
+];
+
+const PARA_LENGTH_ITEMS = [
+  { value: '15s', label: '15s' },
+  { value: '30s', label: '30s' },
+  { value: '60s', label: '60s' },
+  { value: '120s', label: '120s' },
+  { divider: true },
+  { value: '1para', label: '1 Para' },
+  { value: '3paras', label: '3 Paras' },
 ];
 
 const ERROR_RULE_ITEMS = [
@@ -75,12 +87,20 @@ export default function ControlBar({
   onErrorRuleChange,
   classicExerciseId = 1,
   onClassicExerciseChange,
+  wordSet = 'mixed',
+  onWordSetChange,
   hidden = false,
 }) {
   const isClassicActive = mode === 'classic';
+  const isWordsActive = mode === 'words';
   const isCustomActive = mode === 'custom';
   const isLengthDisabled = isCustomActive || isClassicActive;
-  const lengthItems = mode === 'quotes' ? QUOTES_LENGTH_ITEMS : STANDARD_LENGTH_ITEMS;
+  const lengthItems =
+    mode === 'quotes'
+      ? QUOTES_LENGTH_ITEMS
+      : mode === 'para'
+        ? PARA_LENGTH_ITEMS
+        : STANDARD_LENGTH_ITEMS;
 
   return (
     <section
@@ -121,6 +141,17 @@ export default function ControlBar({
           onChange={onModeChange}
           ariaLabel="Mode"
         />
+
+        {isWordsActive && (
+          <SelectControl
+            icon={Type}
+            value={wordSet}
+            onChange={(val) => onWordSetChange?.(val)}
+            options={WORD_SET_OPTIONS}
+            ariaLabel="Word set"
+            className="shrink-0"
+          />
+        )}
 
         <ModeBoxButton
           label="Custom"

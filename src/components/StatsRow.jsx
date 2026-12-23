@@ -9,6 +9,9 @@ export default function StatsRow({
   isTimed,
   completedWords,
   totalWords,
+  completedSections = null,
+  totalSections = null,
+  sectionLabel = 'quotes',
   onStop,
   hidden = false,
 }) {
@@ -18,7 +21,9 @@ export default function StatsRow({
 
   const rightLabel = isTimed
     ? `${stats.remainingSeconds ?? 0}s left`
-    : `${completedWords ?? 0} / ${totalWords ?? 0} words`;
+    : totalSections !== null
+      ? `${completedSections ?? 0} / ${totalSections} ${sectionLabel}`
+      : `${completedWords ?? 0} / ${totalWords ?? 0} words`;
 
   const progress = Math.min(100, Math.max(0, stats.progress ?? 0));
   const canStop = status === 'running';

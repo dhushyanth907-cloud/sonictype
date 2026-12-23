@@ -2,6 +2,7 @@ import { UNIQUE_WORDS } from '../data/words.js';
 import { UNIQUE_HOME_ROW } from '../data/homeRow.js';
 import { UNIQUE_TOP_BOTTOM } from '../data/topBottom.js';
 import { QUOTES } from '../data/quotes.js';
+import { PARAGRAPHS } from '../data/paragraphs.js';
 import { CODE_SNIPPETS } from '../data/code.js';
 import classicExercises from '../data/classicExercises.json';
 import { getTopWeakKeys } from './stats.js';
@@ -46,12 +47,12 @@ function maybeCapitalize(word) {
   return word;
 }
 
-function buildFromWordPool(pool, count, lastItem = '') {
+function buildFromWordPool(pool, count, lastItem = '', { capitalize = true } = {}) {
   const result = [];
   let prev = lastItem;
   for (let i = 0; i < count; i += 1) {
     const next = pickRandom(pool, prev);
-    result.push(maybeCapitalize(next));
+    result.push(capitalize ? maybeCapitalize(next) : next);
     prev = next;
   }
   return { text: result.join(' '), lastItem: prev };
@@ -114,10 +115,10 @@ function buildCodeText({ wordCount = null, isTimed = false, lastItem = '', snipp
   };
 }
 
-function buildWeightedWords(pool, weakKeys, count, lastItem = '') {
+function buildWeightedWords(pool, weakKeys, count, lastItem = '', { capitalize = false } = {}) {
   const focusKeys = getTopWeakKeys(weakKeys, pool, 5);
   if (focusKeys.length === 0) {
-    const { text, lastItem: nextLast } = buildFromWordPool(pool, count, lastItem);
+    const { text, lastItem: nextLast } = buildFromWordPool(pool, count, lastItem, { capitalize });
     return {
       text,
       lastItem: nextLast,
@@ -172,7 +173,7 @@ function buildWeightedWords(pool, weakKeys, count, lastItem = '') {
       }
     }
 
-    result.push(maybeCapitalize(pick));
+    result.push(capitalize ? maybeCapitalize(pick) : pick);
     prev = pick;
   }
 
@@ -183,45 +184,117 @@ function buildWeightedWords(pool, weakKeys, count, lastItem = '') {
   };
 }
 
-function getWordPool(mode) {
+function getWordPool(mode, wordSet = 'mixed') {
+  if (mode === 'words') {
+    if (wordSet === 'home-row') return UNIQUE_HOME_ROW;
+    if (wordSet === 'top-bottom') return UNIQUE_TOP_BOTTOM;
+    return UNIQUE_WORDS;
+  }
   if (mode === 'home-row') return UNIQUE_HOME_ROW;
   if (mode === 'top-bottom') return UNIQUE_TOP_BOTTOM;
   return UNIQUE_WORDS;
 }
 
-function buildTimedQuotes({ minChars = 360, lastItem = null, baseOffset = 0 }) {
-  const quotes = [];
-  const quoteRanges = [];
-  let prev = lastItem;
-  let offset = baseOffset;
-  let totalChars = 0;
+function finalizeWordText(mode, text) {
+  return mode === 'words' || mode === 'weak-keys' ? text.toLowerCase() : text;
+}
 
-  while (totalChars < minChars) {
-    const quote = pickRandom(QUOTES, prev);
+function shufflePool(pool, avoidFirst = null) {
+  const copy = [...pool];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  if (avoidFirst && copy.length > 1 && copy[0] === avoidFirst) {
+    [copy[0], copy[1]] = [copy[1], copy[0]];
+  }
+  return copy;
+}
+
+function buildRangeText(items, { baseOffset = 0, getText, buildRange }) {
+  const parts = [];
+  const ranges = [];
+  let offset = baseOffset;
+
+  for (const item of items) {
+    const part = getText(item);
     const start = offset;
-    const end = start + quote.text.length;
-    quotes.push(quote.text);
-    quoteRanges.push({ start, end, author: quote.author });
-    prev = quote;
-    totalChars += quote.text.length + (quotes.length > 1 ? 1 : 0);
+    const end = start + part.length;
+    parts.push(part);
+    ranges.push(buildRange(start, end, item));
     offset = end + 1;
   }
 
   return {
-    text: quotes.join('\n'),
-    quoteRanges,
-    lastItem: prev,
+    text: parts.join('\n'),
+    ranges,
+    lastItem: items[items.length - 1] ?? null,
   };
 }
 
+function buildTimedRanges({
+  pool,
+  minChars = 360,
+  lastItem = null,
+  baseOffset = 0,
+  getText,
+  buildRange,
+  distinct = false,
+  deck = null,
+}) {
+  const chosen = [];
+  let prev = lastItem;
+  let totalChars = 0;
+  let remainingDeck = distinct
+    ? Array.isArray(deck)
+      ? [...deck]
+      : []
+    : null;
+
+  while (totalChars < minChars) {
+    let next;
+    if (distinct) {
+      if (remainingDeck.length === 0) {
+        remainingDeck = shufflePool(pool, prev);
+      }
+      next = remainingDeck.shift();
+    } else {
+      next = pickRandom(pool, prev);
+    }
+    const text = getText(next);
+    chosen.push(next);
+    prev = next;
+    totalChars += text.length + (chosen.length > 1 ? 1 : 0);
+  }
+
+  const built = buildRangeText(chosen, { baseOffset, getText, buildRange });
+  return {
+    ...built,
+    deck: remainingDeck,
+  };
+}
+
+function buildCountRanges({ pool, count, lastItem = null, getText, buildRange }) {
+  const chosen = shufflePool(pool, lastItem).slice(0, Math.min(count, pool.length));
+  return buildRangeText(chosen, { baseOffset: 0, getText, buildRange });
+}
+
+const getQuoteText = (quote) => quote.text;
+const buildQuoteRange = (start, end, quote) => ({ start, end, author: quote.author });
+const getParagraphText = (para) => para;
+const buildParagraphRange = (start, end) => ({ start, end });
+
 /**
  * Generates typing text (or appends more for timed tests) for any mode.
- * Returns { text, author, lastItem, focusKeys, quoteRanges }.
+ * Returns { text, author, lastItem, focusKeys, quoteRanges, ranges, deck }.
  */
 export function generateText({
   mode,
+  wordSet = 'mixed',
   isTimed = false,
   wordCount = 25,
+  quoteCount = 1,
+  sectionCount = null,
   customText = '',
   classicExerciseId = 1,
   weakKeys = {},
@@ -229,6 +302,7 @@ export function generateText({
   append = false,
   baseOffset = 0,
   expanded = false,
+  deck = null,
 }) {
   if (mode === 'classic') {
     const exercise =
@@ -239,6 +313,8 @@ export function generateText({
       lastItem: null,
       focusKeys: [],
       quoteRanges: [],
+      ranges: [],
+      deck: null,
     };
   }
 
@@ -249,33 +325,107 @@ export function generateText({
       lastItem: null,
       focusKeys: [],
       quoteRanges: [],
+      ranges: [],
+      deck: null,
+    };
+  }
+
+  if (mode === 'para') {
+    if (isTimed) {
+      const minChars = expanded ? (append ? 550 : 1200) : append ? 300 : 420;
+      const built = buildTimedRanges({
+        pool: PARAGRAPHS,
+        minChars,
+        lastItem,
+        baseOffset,
+        getText: getParagraphText,
+        buildRange: buildParagraphRange,
+        distinct: true,
+        deck,
+      });
+      return {
+        text: built.text,
+        author: null,
+        lastItem: built.lastItem,
+        focusKeys: [],
+        quoteRanges: [],
+        ranges: built.ranges,
+        deck: built.deck,
+      };
+    }
+
+    const count = sectionCount ?? 1;
+    const built = buildCountRanges({
+      pool: PARAGRAPHS,
+      count,
+      lastItem,
+      getText: getParagraphText,
+      buildRange: buildParagraphRange,
+    });
+    return {
+      text: built.text,
+      author: null,
+      lastItem: built.lastItem,
+      focusKeys: [],
+      quoteRanges: [],
+      ranges: built.ranges,
+      deck: null,
     };
   }
 
   if (mode === 'quotes') {
     if (isTimed) {
       const minChars = expanded ? (append ? 500 : 1100) : append ? 280 : 380;
-      const built = buildTimedQuotes({
+      const built = buildTimedRanges({
+        pool: QUOTES,
         minChars,
         lastItem,
         baseOffset,
+        getText: getQuoteText,
+        buildRange: buildQuoteRange,
+        distinct: false,
       });
       return {
         text: built.text,
-        author: built.quoteRanges[0]?.author ?? null,
+        author: built.ranges[0]?.author ?? null,
         lastItem: built.lastItem,
         focusKeys: [],
-        quoteRanges: built.quoteRanges,
+        quoteRanges: built.ranges,
+        ranges: built.ranges,
+        deck: null,
+      };
+    }
+
+    const count = sectionCount ?? quoteCount;
+    if (count > 1) {
+      const built = buildCountRanges({
+        pool: QUOTES,
+        count,
+        lastItem,
+        getText: getQuoteText,
+        buildRange: buildQuoteRange,
+      });
+      return {
+        text: built.text,
+        author: built.ranges[0]?.author ?? null,
+        lastItem: built.lastItem,
+        focusKeys: [],
+        quoteRanges: built.ranges,
+        ranges: built.ranges,
+        deck: null,
       };
     }
 
     const quote = pickRandom(QUOTES, lastItem);
+    const singleRanges = [{ start: 0, end: quote.text.length, author: quote.author }];
     return {
       text: quote.text,
       author: quote.author,
       lastItem: quote,
       focusKeys: [],
-      quoteRanges: [{ start: 0, end: quote.text.length, author: quote.author }],
+      quoteRanges: singleRanges,
+      ranges: singleRanges,
+      deck: null,
     };
   }
 
@@ -310,10 +460,11 @@ export function generateText({
       UNIQUE_WORDS,
       weakKeys,
       count,
-      lastItem
+      lastItem,
+      { capitalize: false }
     );
     return {
-      text,
+      text: finalizeWordText(mode, text),
       author: null,
       lastItem: nextLast,
       focusKeys,
@@ -321,7 +472,8 @@ export function generateText({
     };
   }
 
-  const pool = getWordPool(mode);
+  const pool = getWordPool(mode, wordSet);
+  const capitalize = mode !== 'words';
   const count = isTimed
     ? expanded
       ? append
@@ -331,9 +483,9 @@ export function generateText({
         ? 25
         : 45
     : wordCount;
-  const { text, lastItem: nextLast } = buildFromWordPool(pool, count, lastItem);
+  const { text, lastItem: nextLast } = buildFromWordPool(pool, count, lastItem, { capitalize });
   return {
-    text,
+    text: finalizeWordText(mode, text),
     author: null,
     lastItem: nextLast,
     focusKeys: [],

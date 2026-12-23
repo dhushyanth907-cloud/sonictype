@@ -6,7 +6,16 @@ const KEYS = {
   weakKeys: 'sonictype_weak_keys',
   mistakePairs: 'sonictype_mistake_pairs',
   classicExercise: 'sonictype_classic_exercise',
+  wordSet: 'sonictype_word_set',
+  quotesLength: 'sonictype_quotes_length',
+  paraLength: 'sonictype_para_length',
+  mode: 'sonictype_mode',
 };
+
+const VALID_WORD_SETS = new Set(['home-row', 'top-bottom', 'mixed']);
+const VALID_QUOTES_LENGTHS = new Set(['15s', '30s', '60s', '120s', 'single', '5quotes']);
+const VALID_PARA_LENGTHS = new Set(['15s', '30s', '60s', '120s', '1para', '3paras']);
+const VALID_MODES = new Set(['words', 'quotes', 'para', 'code', 'weak-keys', 'classic']);
 
 const VALID_THEMES = new Set(['dark', 'light']);
 
@@ -132,6 +141,121 @@ export function saveClassicExercise(id) {
   }
 }
 
+export function loadWordSet() {
+  try {
+    const raw = localStorage.getItem(KEYS.wordSet);
+    if (raw && VALID_WORD_SETS.has(raw)) return raw;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'mixed';
+}
+
+export function saveWordSet(wordSet) {
+  if (!VALID_WORD_SETS.has(wordSet)) return;
+  try {
+    localStorage.setItem(KEYS.wordSet, wordSet);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function loadQuotesLength() {
+  try {
+    const raw = localStorage.getItem(KEYS.quotesLength);
+    if (raw && VALID_QUOTES_LENGTHS.has(raw)) return raw;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'single';
+}
+
+export function saveQuotesLength(value) {
+  if (!VALID_QUOTES_LENGTHS.has(value)) return;
+  try {
+    localStorage.setItem(KEYS.quotesLength, value);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function loadParaLength() {
+  try {
+    const raw = localStorage.getItem(KEYS.paraLength);
+    if (raw && VALID_PARA_LENGTHS.has(raw)) return raw;
+  } catch {
+    // Ignore storage access errors
+  }
+  return '1para';
+}
+
+export function saveParaLength(value) {
+  if (!VALID_PARA_LENGTHS.has(value)) return;
+  try {
+    localStorage.setItem(KEYS.paraLength, value);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function loadMode() {
+  try {
+    const raw = localStorage.getItem(KEYS.mode);
+    if (raw) {
+      const normalized = normalizeLegacyMode(raw, loadWordSet());
+      if (VALID_MODES.has(normalized.mode)) return normalized.mode;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'words';
+}
+
+export function loadInitialModeState() {
+  const savedWordSet = loadWordSet();
+  try {
+    const raw = localStorage.getItem(KEYS.mode);
+    if (raw) {
+      const normalized = normalizeLegacyMode(raw, savedWordSet);
+      if (VALID_MODES.has(normalized.mode)) {
+        return normalized;
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return { mode: 'words', wordSet: savedWordSet };
+}
+
+export function saveMode(mode) {
+  if (!VALID_MODES.has(mode)) return;
+  try {
+    localStorage.setItem(KEYS.mode, mode);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function normalizeLegacyMode(rawMode, fallbackWordSet = 'mixed') {
+  if (rawMode === 'home-row' || rawMode === 'homeRow') {
+    return { mode: 'words', wordSet: 'home-row' };
+  }
+  if (rawMode === 'top-bottom' || rawMode === 'topBottom') {
+    return { mode: 'words', wordSet: 'top-bottom' };
+  }
+  return {
+    mode: rawMode || 'words',
+    wordSet: VALID_WORD_SETS.has(fallbackWordSet) ? fallbackWordSet : 'mixed',
+  };
+}
+
+export function getBestWpmKey(mode, wordSet = 'mixed') {
+  if (mode === 'words' && (wordSet === 'home-row' || wordSet === 'top-bottom')) {
+    return `words:${wordSet}`;
+  }
+  return mode;
+}
+
 export function loadBestWpm() {
   const raw = readJson(KEYS.bestWpm, {});
   return sanitizeCountMap(raw);
@@ -211,11 +335,12 @@ export function computeNextStreak(prevStreak, now = new Date()) {
  * Returns { bestWpm, isNewBest, streak, displayStreak, weakKeys, mistakePairs }.
  */
 export function recordFinishedTest(
-  { mode, wpm, weakKeys, mistakePairs, endedEarly = false },
+  { mode, wordSet = 'mixed', wpm, weakKeys, mistakePairs, endedEarly = false },
   now = new Date()
 ) {
+  const bestKey = getBestWpmKey(mode, wordSet);
   const allBest = loadBestWpm();
-  const prevBest = allBest[mode] || 0;
+  const prevBest = allBest[bestKey] || 0;
   const safeWpm = Math.max(0, Math.round(wpm || 0));
 
   let isNewBest = false;
@@ -224,7 +349,7 @@ export function recordFinishedTest(
     isNewBest = safeWpm > prevBest;
     nextBest = isNewBest ? safeWpm : prevBest;
     if (isNewBest) {
-      allBest[mode] = nextBest;
+      allBest[bestKey] = nextBest;
       writeJson(KEYS.bestWpm, allBest);
     }
   }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { generateText } from '../utils/generateText.js';
-import { playErrorBuzz, playKeySound } from '../audio/synth.js';
+import { playErrorSound, playKeySound } from '../audio/synth.js';
 import { cancelSpeech, speakKey } from '../audio/speech.js';
 import {
   calculateAccuracy,
@@ -12,21 +12,88 @@ import {
 } from '../utils/stats.js';
 
 const APPEND_BUFFER_CHARS = 120;
-const QUOTES_APPEND_BUFFER_CHARS = 200;
+const SECTION_APPEND_BUFFER_CHARS = 200;
 const FOCUS_APPEND_BUFFER_CHARS = 950;
 const TICK_INTERVAL_MS = 200;
 
+function isSectionMode(mode) {
+  return mode === 'quotes' || mode === 'para';
+}
+
 function getTestConfig(mode, length) {
   if (mode === 'custom' || mode === 'classic') {
-    return { isTimed: false, durationSeconds: null, wordCount: null };
+    return {
+      isTimed: false,
+      durationSeconds: null,
+      wordCount: null,
+      sectionCount: null,
+      trackSectionProgress: false,
+    };
   }
   if (mode === 'quotes' && length === 'single') {
-    return { isTimed: false, durationSeconds: null, wordCount: null };
+    return {
+      isTimed: false,
+      durationSeconds: null,
+      wordCount: null,
+      sectionCount: 1,
+      trackSectionProgress: false,
+    };
+  }
+  if (mode === 'quotes' && length === '5quotes') {
+    return {
+      isTimed: false,
+      durationSeconds: null,
+      wordCount: null,
+      sectionCount: 5,
+      trackSectionProgress: true,
+    };
+  }
+  if (mode === 'para' && length === '1para') {
+    return {
+      isTimed: false,
+      durationSeconds: null,
+      wordCount: null,
+      sectionCount: 1,
+      trackSectionProgress: true,
+    };
+  }
+  if (mode === 'para' && length === '3paras') {
+    return {
+      isTimed: false,
+      durationSeconds: null,
+      wordCount: null,
+      sectionCount: 3,
+      trackSectionProgress: true,
+    };
   }
   if (length.endsWith('s')) {
-    return { isTimed: true, durationSeconds: parseInt(length, 10), wordCount: null };
+    return {
+      isTimed: true,
+      durationSeconds: parseInt(length, 10),
+      wordCount: null,
+      sectionCount: null,
+      trackSectionProgress: false,
+    };
   }
-  return { isTimed: false, durationSeconds: null, wordCount: parseInt(length, 10) };
+  return {
+    isTimed: false,
+    durationSeconds: null,
+    wordCount: parseInt(length, 10),
+    sectionCount: null,
+    trackSectionProgress: false,
+  };
+}
+
+function countCompletedSections(ranges, cursorIndex, isFinished = false) {
+  if (!ranges || ranges.length === 0) return 0;
+  if (isFinished) return ranges.length;
+  let done = 0;
+  for (const range of ranges) {
+    if (cursorIndex > range.end) {
+      done += 1;
+    }
+  }
+  return done;
 }
 
 function getAuthorAtCursor(quoteRanges, cursorIndex) {
@@ -41,6 +108,7 @@ function getAuthorAtCursor(quoteRanges, cursorIndex) {
 
 function createInitialPayload(
   mode,
+  wordSet,
   config,
   customText,
   classicExerciseId,
@@ -50,8 +118,11 @@ function createInitialPayload(
 ) {
   return generateText({
     mode,
+    wordSet,
     isTimed: config.isTimed,
     wordCount: config.wordCount ?? 25,
+    sectionCount: config.sectionCount,
+    quoteCount: config.sectionCount ?? 1,
     customText,
     classicExerciseId,
     weakKeys,
@@ -111,6 +182,7 @@ function buildEmptyAnalytics() {
 
 export function useTypingEngine({
   mode,
+  wordSet = 'mixed',
   length,
   errorRule,
   sound = 'mech',
@@ -123,13 +195,15 @@ export function useTypingEngine({
   onExitZen = null,
 }) {
   const config = getTestConfig(mode, length);
-  const configKey = `${mode}|${length}|${errorRule}|${customVersion}|${classicExerciseId}`;
+  const configKey = `${mode}|${mode === 'words' ? wordSet : ''}|${length}|${errorRule}|${customVersion}|${classicExerciseId}`;
 
   const [initialPayload] = useState(() =>
-    createInitialPayload(mode, config, customText, classicExerciseId, weakKeys)
+    createInitialPayload(mode, wordSet, config, customText, classicExerciseId, weakKeys)
   );
   const [targetText, setTargetText] = useState(initialPayload.text);
-  const [quoteRanges, setQuoteRanges] = useState(initialPayload.quoteRanges || []);
+  const [sectionRanges, setSectionRanges] = useState(
+    initialPayload.ranges || initialPayload.quoteRanges || []
+  );
   const [focusKeys, setFocusKeys] = useState(initialPayload.focusKeys || []);
   const [userInput, setUserInput] = useState('');
   const [status, setStatus] = useState('idle'); // 'idle' | 'running' | 'finished'
@@ -145,6 +219,7 @@ export function useTypingEngine({
 
   // Refs as synchronous source of truth (prevents stale closures & StrictMode double-counting)
   const modeRef = useRef(mode);
+  const wordSetRef = useRef(wordSet);
   const configRef = useRef(config);
   const errorRuleRef = useRef(errorRule);
   const soundRef = useRef(sound);
@@ -155,12 +230,14 @@ export function useTypingEngine({
   const zenRef = useRef(zen);
   const onExitZenRef = useRef(onExitZen);
   const lastItemRef = useRef(initialPayload.lastItem);
+  const sectionDeckRef = useRef(initialPayload.deck || null);
   const targetTextRef = useRef(initialPayload.text);
-  const quoteRangesRef = useRef(initialPayload.quoteRanges || []);
+  const sectionRangesRef = useRef(initialPayload.ranges || initialPayload.quoteRanges || []);
   const userInputRef = useRef('');
   const statusRef = useRef('idle');
   const restartArmedRef = useRef(false);
   const autoIndentsRef = useRef([]);
+  const lastKeyDownRepeatRef = useRef(false);
 
   const startTimeRef = useRef(null);
   const lastSampledSecondRef = useRef(0);
@@ -172,6 +249,7 @@ export function useTypingEngine({
   const analyticsRef = useRef(buildEmptyAnalytics());
 
   modeRef.current = mode;
+  wordSetRef.current = wordSet;
   configRef.current = config;
   errorRuleRef.current = errorRule;
   soundRef.current = sound;
@@ -227,6 +305,11 @@ export function useTypingEngine({
   const computeProgress = useCallback((input, target, elapsedSeconds, cfg) => {
     if (cfg.isTimed) {
       return Math.min(100, Math.max(0, (elapsedSeconds / cfg.durationSeconds) * 100));
+    }
+    if (cfg.trackSectionProgress) {
+      return target.length > 0
+        ? Math.min(100, Math.max(0, (input.length / target.length) * 100))
+        : 0;
     }
     const total = countTotalWords(target);
     if (total === 0) return 0;
@@ -422,6 +505,7 @@ export function useTypingEngine({
       const cfg = configRef.current;
       const payload = createInitialPayload(
         modeRef.current,
+        wordSetRef.current,
         cfg,
         customTextRef.current,
         classicExerciseIdRef.current,
@@ -431,8 +515,10 @@ export function useTypingEngine({
       );
 
       lastItemRef.current = payload.lastItem;
+      sectionDeckRef.current = payload.deck || null;
       targetTextRef.current = payload.text;
-      quoteRangesRef.current = payload.quoteRanges || [];
+      const nextRanges = payload.ranges || payload.quoteRanges || [];
+      sectionRangesRef.current = nextRanges;
       userInputRef.current = '';
       autoIndentsRef.current = [];
       statusRef.current = 'idle';
@@ -444,7 +530,7 @@ export function useTypingEngine({
       analyticsRef.current = buildEmptyAnalytics();
 
       setTargetText(payload.text);
-      setQuoteRanges(payload.quoteRanges || []);
+      setSectionRanges(nextRanges);
       setFocusKeys(payload.focusKeys || []);
       setUserInput('');
       setStatus('idle');
@@ -478,28 +564,35 @@ export function useTypingEngine({
     if (!cfg.isTimed) return;
 
     const activeMode = modeRef.current;
+    const sectionMode = isSectionMode(activeMode);
     let target = targetTextRef.current;
     const currentLen = userInputRef.current.length;
     let changed = false;
-    let quotesAdded = false;
+    let rangesAdded = false;
 
     while (target.length - currentLen < FOCUS_APPEND_BUFFER_CHARS) {
-      const sep = activeMode === 'code' ? '\n\n' : activeMode === 'quotes' ? '\n' : ' ';
+      const sep = activeMode === 'code' ? '\n\n' : sectionMode ? '\n' : ' ';
       const more = generateText({
         mode: activeMode,
+        wordSet: wordSetRef.current,
         isTimed: true,
         weakKeys: weakKeysRef.current,
         lastItem: lastItemRef.current,
         append: true,
         expanded: true,
-        baseOffset: activeMode === 'quotes' ? target.length + sep.length : 0,
+        baseOffset: sectionMode ? target.length + sep.length : 0,
+        deck: activeMode === 'para' ? sectionDeckRef.current : null,
       });
       lastItemRef.current = more.lastItem;
+      if (activeMode === 'para') {
+        sectionDeckRef.current = more.deck || null;
+      }
       target = `${target}${sep}${more.text}`;
       changed = true;
-      if (activeMode === 'quotes' && more.quoteRanges?.length) {
-        quoteRangesRef.current = [...quoteRangesRef.current, ...more.quoteRanges];
-        quotesAdded = true;
+      const appendedRanges = more.ranges || more.quoteRanges;
+      if (sectionMode && appendedRanges?.length) {
+        sectionRangesRef.current = [...sectionRangesRef.current, ...appendedRanges];
+        rangesAdded = true;
       }
       if (!more.text) break;
     }
@@ -508,8 +601,8 @@ export function useTypingEngine({
       targetTextRef.current = target;
       setTargetText(target);
     }
-    if (quotesAdded) {
-      setQuoteRanges(quoteRangesRef.current);
+    if (rangesAdded) {
+      setSectionRanges(sectionRangesRef.current);
     }
   }, [zen]);
 
@@ -610,11 +703,14 @@ export function useTypingEngine({
       let current = prev;
       let target = targetTextRef.current;
       let targetChanged = false;
-      let quotesAppended = false;
+      let rangesAppended = false;
       const cfg = configRef.current;
       const rule = errorRuleRef.current;
       const activeMode = modeRef.current;
+      const sectionMode = isSectionMode(activeMode);
       const activeSound = soundRef.current;
+      const isRepeat = lastKeyDownRepeatRef.current;
+      lastKeyDownRepeatRef.current = false;
       let latestKeystroke = null;
       let audioPlayedThisEvent = false;
 
@@ -627,60 +723,61 @@ export function useTypingEngine({
           current.length > 0 &&
           current[current.length - 1] !== target[current.length - 1];
 
+        let keyIsError = false;
+        let isMatch = false;
+
         if (isBlockedInStop) {
           const expectedChar = target[current.length - 1];
-          const isMatch = typedChar === expectedChar;
+          isMatch = typedChar === expectedChar;
+          keyIsError = true;
           totalKeystrokesRef.current += 1;
           if (!isMatch) {
             recordError(expectedChar, typedChar);
           }
           keystrokeIdRef.current += 1;
           latestKeystroke = { char: typedChar, correct: false, id: keystrokeIdRef.current };
-
-          if (i === added.length - 1) {
-            audioPlayedThisEvent = true;
-            if (activeSound === 'voice-feedback') {
-              playErrorBuzz();
-              speakKey(typedChar);
-            } else if (activeSound === 'voice-prompt') {
-              speakKey('Backspace');
-            } else {
-              playKeySound(activeSound, { isError: true });
-            }
-          }
-          continue;
-        }
-
-        if (statusRef.current === 'idle') {
-          startTest();
-        }
-
-        if (current.length >= target.length) {
-          break;
-        }
-
-        const expectedChar = target[current.length];
-        const isMatch = typedChar === expectedChar;
-        current += typedChar;
-        totalKeystrokesRef.current += 1;
-
-        if (isMatch) {
-          correctKeystrokesRef.current += 1;
         } else {
-          recordError(expectedChar, typedChar);
+          if (statusRef.current === 'idle') {
+            startTest();
+          }
+
+          if (current.length >= target.length) {
+            break;
+          }
+
+          const expectedChar = target[current.length];
+          isMatch = typedChar === expectedChar;
+          keyIsError = !isMatch;
+          current += typedChar;
+          totalKeystrokesRef.current += 1;
+
+          if (isMatch) {
+            correctKeystrokesRef.current += 1;
+          } else {
+            recordError(expectedChar, typedChar);
+          }
+
+          keystrokeIdRef.current += 1;
+          latestKeystroke = { char: typedChar, correct: isMatch, id: keystrokeIdRef.current };
         }
 
-        keystrokeIdRef.current += 1;
-        latestKeystroke = { char: typedChar, correct: isMatch, id: keystrokeIdRef.current };
-
+        // Single trigger point for keystroke audio (error buzz replaces normal click)
         if (i === added.length - 1) {
           audioPlayedThisEvent = true;
-          if (activeSound === 'voice-feedback') {
-            if (!isMatch) playErrorBuzz();
+          if (keyIsError) {
+            playErrorSound(activeSound, { repeat: isRepeat });
+            if (activeSound === 'voice-feedback') {
+              speakKey(typedChar);
+            }
+          } else if (activeSound === 'voice-feedback') {
             speakKey(typedChar);
           } else if (activeSound !== 'voice-prompt') {
-            playKeySound(activeSound, { isError: !isMatch });
+            playKeySound(activeSound, { isError: false });
           }
+        }
+
+        if (isBlockedInStop) {
+          continue;
         }
 
         // Code mode: after a correct Enter, auto-fill the next line's leading spaces
@@ -698,26 +795,32 @@ export function useTypingEngine({
 
         const appendBuffer = zenRef.current
           ? FOCUS_APPEND_BUFFER_CHARS
-          : activeMode === 'quotes'
-            ? QUOTES_APPEND_BUFFER_CHARS
+          : sectionMode
+            ? SECTION_APPEND_BUFFER_CHARS
             : APPEND_BUFFER_CHARS;
         if (cfg.isTimed && target.length - current.length < appendBuffer) {
-          const sep = activeMode === 'code' ? '\n\n' : activeMode === 'quotes' ? '\n' : ' ';
+          const sep = activeMode === 'code' ? '\n\n' : sectionMode ? '\n' : ' ';
           const more = generateText({
             mode: activeMode,
+            wordSet: wordSetRef.current,
             isTimed: true,
             weakKeys: weakKeysRef.current,
             lastItem: lastItemRef.current,
             append: true,
             expanded: zenRef.current,
-            baseOffset: activeMode === 'quotes' ? target.length + sep.length : 0,
+            baseOffset: sectionMode ? target.length + sep.length : 0,
+            deck: activeMode === 'para' ? sectionDeckRef.current : null,
           });
           lastItemRef.current = more.lastItem;
+          if (activeMode === 'para') {
+            sectionDeckRef.current = more.deck || null;
+          }
           target = `${target}${sep}${more.text}`;
           targetChanged = true;
-          if (activeMode === 'quotes' && more.quoteRanges?.length) {
-            quoteRangesRef.current = [...quoteRangesRef.current, ...more.quoteRanges];
-            quotesAppended = true;
+          const appendedRanges = more.ranges || more.quoteRanges;
+          if (sectionMode && appendedRanges?.length) {
+            sectionRangesRef.current = [...sectionRangesRef.current, ...appendedRanges];
+            rangesAppended = true;
           }
         }
 
@@ -763,8 +866,8 @@ export function useTypingEngine({
         setTargetText(target);
       }
 
-      if (quotesAppended) {
-        setQuoteRanges(quoteRangesRef.current);
+      if (rangesAppended) {
+        setSectionRanges(sectionRangesRef.current);
       }
 
       if (current !== prev) {
@@ -788,6 +891,7 @@ export function useTypingEngine({
   const handleKeyDown = useCallback(
     (e) => {
       if (pausedRef.current) return;
+      lastKeyDownRepeatRef.current = Boolean(e.repeat);
 
       // Tab arms restart (leave Shift+Tab alone for keyboard navigation)
       if (e.key === 'Tab') {
@@ -862,6 +966,7 @@ export function useTypingEngine({
 
   const handleBlur = useCallback(() => {
     setIsFocused(false);
+    lastKeyDownRepeatRef.current = false;
     disarmRestart();
   }, [disarmRestart]);
 
@@ -873,13 +978,19 @@ export function useTypingEngine({
 
   const caretIndex = hasStopError ? userInput.length - 1 : userInput.length;
   const author =
-    mode === 'quotes' ? getAuthorAtCursor(quoteRanges, caretIndex) : null;
+    mode === 'quotes' ? getAuthorAtCursor(sectionRanges, caretIndex) : null;
   const expectedChar =
     status !== 'finished' && !hasStopError && userInput.length < targetText.length
       ? targetText[userInput.length]
       : null;
   const totalWords = config.isTimed ? null : countTotalWords(targetText);
   const completedWords = config.isTimed ? null : countCompletedWords(userInput, targetText);
+  const totalSections = config.trackSectionProgress ? sectionRanges.length : null;
+  const completedSections = config.trackSectionProgress
+    ? countCompletedSections(sectionRanges, caretIndex, status === 'finished')
+    : null;
+  const sectionLabel =
+    mode === 'para' ? (totalSections === 1 ? 'para' : 'paras') : 'quotes';
 
   return {
     textareaRef,
@@ -899,6 +1010,9 @@ export function useTypingEngine({
     caretIndex,
     totalWords,
     completedWords,
+    totalSections,
+    completedSections,
+    sectionLabel,
     focusInput,
     keepCursorAtEnd,
     handleInputChange,

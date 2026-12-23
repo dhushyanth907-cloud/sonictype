@@ -2,6 +2,19 @@
 
 let audioCtx = null;
 let noiseBuffer = null;
+let resumePromise = null;
+let lastErrorSoundAt = 0;
+
+const ERROR_THROTTLE_MS = 80;
+const ERROR_REPEAT_THROTTLE_MS = 250;
+const VOICE_PROFILES = new Set(['voice-prompt', 'voice-feedback']);
+
+function getNowMs() {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
 
 function getAudioContext() {
   if (typeof window === 'undefined') return null;
@@ -35,10 +48,47 @@ function getNoiseBuffer(ctx) {
 export function unlockAudio() {
   const ctx = getAudioContext();
   if (!ctx) return null;
-  if (ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+  if (ctx.state === 'suspended' && typeof ctx.resume === 'function' && !resumePromise) {
+    try {
+      const result = ctx.resume();
+      if (result && typeof result.then === 'function') {
+        resumePromise = result
+          .catch(() => {})
+          .finally(() => {
+            resumePromise = null;
+          });
+      }
+    } catch {
+      resumePromise = null;
+    }
   }
   return ctx;
+}
+
+function runWhenReady(ctx, renderFn) {
+  if (!ctx) return;
+
+  const invoke = () => {
+    try {
+      if (ctx.state === 'running') {
+        renderFn(ctx, ctx.currentTime);
+      }
+    } catch {
+      // Ignore blocked or unsupported audio errors so typing is never interrupted
+    }
+  };
+
+  if (ctx.state === 'running') {
+    invoke();
+    return;
+  }
+
+  if (ctx.state === 'suspended') {
+    unlockAudio();
+    if (resumePromise) {
+      resumePromise.then(invoke);
+    }
+  }
 }
 
 function playMech(ctx, now) {
@@ -149,55 +199,86 @@ function playTypewriter(ctx, now) {
   ping.stop(now + 0.064);
 }
 
-export function playErrorBuzz() {
-  const ctx = unlockAudio();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(140, now);
-  osc.frequency.exponentialRampToValueAtTime(78, now + 0.065);
+function renderErrorBuzz(ctx, now) {
+  // Short, crisp ~85ms dual-tone buzz clearly distinct from key clicks
+  const duration = 0.085;
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(380, now);
+  filter.frequency.setValueAtTime(820, now);
+  filter.Q.setValueAtTime(1.4, now);
 
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.001, now);
-  gain.gain.linearRampToValueAtTime(0.065, now + 0.004);
-  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.072);
+  const envelope = ctx.createGain();
+  envelope.gain.setValueAtTime(0.0001, now);
+  envelope.gain.linearRampToValueAtTime(1, now + 0.004);
+  envelope.gain.exponentialRampToValueAtTime(0.45, now + 0.058);
+  envelope.gain.linearRampToValueAtTime(0, now + duration);
 
-  osc.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.076);
+  filter.connect(envelope);
+  envelope.connect(ctx.destination);
+
+  const primary = ctx.createOscillator();
+  primary.type = 'sawtooth';
+  primary.frequency.setValueAtTime(175, now);
+  primary.frequency.exponentialRampToValueAtTime(130, now + duration);
+
+  const pGain = ctx.createGain();
+  pGain.gain.setValueAtTime(0.055, now);
+  primary.connect(pGain);
+  pGain.connect(filter);
+
+  const secondary = ctx.createOscillator();
+  secondary.type = 'square';
+  secondary.frequency.setValueAtTime(124, now);
+  secondary.frequency.exponentialRampToValueAtTime(95, now + duration);
+
+  const sGain = ctx.createGain();
+  sGain.gain.setValueAtTime(0.032, now);
+  secondary.connect(sGain);
+  sGain.connect(filter);
+
+  primary.start(now);
+  secondary.start(now);
+  primary.stop(now + duration + 0.003);
+  secondary.stop(now + duration + 0.003);
 }
 
-export function playKeySound(profile, { isError = false } = {}) {
-  if (
-    profile === 'mute' ||
-    profile === 'voice-prompt' ||
-    profile === 'voice-feedback'
-  ) {
-    return;
-  }
+export function playErrorSound(profile, { repeat = false } = {}) {
+  if (profile === 'mute') return false;
 
+  const ctx = unlockAudio();
+  if (!ctx) return false;
+
+  const nowMs = getNowMs();
+  const minInterval = repeat ? ERROR_REPEAT_THROTTLE_MS : ERROR_THROTTLE_MS;
+  if (lastErrorSoundAt > 0 && nowMs - lastErrorSoundAt < minInterval) {
+    return false;
+  }
+  lastErrorSoundAt = nowMs;
+
+  runWhenReady(ctx, renderErrorBuzz);
+  return true;
+}
+
+export function playKeySound(profile, { isError = false, repeat = false } = {}) {
   if (isError) {
-    playErrorBuzz();
-    return;
+    return playErrorSound(profile, { repeat });
+  }
+  if (profile === 'mute' || VOICE_PROFILES.has(profile)) {
+    return false;
   }
 
   const ctx = unlockAudio();
-  if (!ctx) return;
-  const now = ctx.currentTime;
+  if (!ctx) return false;
 
-  if (profile === 'membrane') {
-    playMembrane(ctx, now);
-  } else if (profile === 'typewriter') {
-    playTypewriter(ctx, now);
-  } else {
-    playMech(ctx, now);
-  }
+  runWhenReady(ctx, (readyCtx, now) => {
+    if (profile === 'membrane') {
+      playMembrane(readyCtx, now);
+    } else if (profile === 'typewriter') {
+      playTypewriter(readyCtx, now);
+    } else {
+      playMech(readyCtx, now);
+    }
+  });
+  return true;
 }
