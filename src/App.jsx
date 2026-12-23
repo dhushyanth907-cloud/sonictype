@@ -253,7 +253,11 @@ export default function App() {
         onThemeChange={handleThemeChange}
       />
 
-      <main className={`flex-1 w-full flex flex-col items-center ${zen ? 'px-4 sm:px-8' : 'px-4 sm:px-6'}`}>
+      <main
+        className={`flex-1 w-full flex flex-col items-center justify-center py-2 ${
+          zen ? 'px-4 sm:px-8' : 'px-4 sm:px-6'
+        }`}
+      >
         {!zen && (
           <ControlBar
             mode={mode}
@@ -268,7 +272,7 @@ export default function App() {
         )}
 
         {!zen && (
-          <div className="w-full max-w-[756px] mt-5 sm:mt-[24px]">
+          <div className="w-full max-w-[756px] mt-8 sm:mt-[44px]">
             <StatsRow
               stats={engine.stats}
               status={engine.status}
@@ -283,7 +287,7 @@ export default function App() {
         <div
           className={`relative w-full ${
             zen
-              ? 'max-w-[min(86vw,1080px)] my-auto py-2'
+              ? 'max-w-[min(86vw,1080px)] py-2'
               : 'max-w-[756px] mt-3 sm:mt-[14px]'
           }`}
         >
@@ -320,15 +324,15 @@ export default function App() {
             />
           </div>
         )}
-
-        <div className={zen ? 'pt-[10px] pb-[16px] shrink-0' : 'mt-auto pt-[14px] pb-[14px]'}>
-          {zen ? (
-            <ZenHint visible={true} onExitZen={handleExitZen} />
-          ) : (
-            <FooterHint restartArmed={engine.restartArmed} />
-          )}
-        </div>
       </main>
+
+      <div className={`w-full shrink-0 flex justify-center ${zen ? 'pt-[10px] pb-[16px]' : 'pt-[10px] pb-[14px]'}`}>
+        {zen ? (
+          <ZenHint visible={true} onExitZen={handleExitZen} />
+        ) : (
+          <FooterHint restartArmed={engine.restartArmed} />
+        )}
+      </div>
 
       <CustomTextModal
         isOpen={customModalOpen}

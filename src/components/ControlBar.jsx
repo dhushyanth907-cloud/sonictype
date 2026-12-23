@@ -87,7 +87,7 @@ export default function ControlBar({
       aria-label="Test controls"
       aria-hidden={hidden || undefined}
       inert={hidden || undefined}
-      className={`w-full max-w-[1040px] mt-[14px] flex flex-col items-center gap-[8px] transition-opacity duration-200 ${
+      className={`w-full max-w-[1040px] flex flex-col items-center gap-[8px] transition-opacity duration-200 ${
         hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
