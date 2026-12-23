@@ -78,6 +78,7 @@ const PARA_LENGTH_ITEMS = [
 
 const ERROR_RULE_ITEMS = [
   { value: 'flow', label: 'Flow' },
+  { divider: true },
   { value: 'stop', label: 'Stop-on-Error' },
 ];
 
