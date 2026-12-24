@@ -482,11 +482,20 @@ export default function App() {
         )}
       </main>
 
-      <div className={`w-full shrink-0 flex justify-center ${zen ? 'pt-[10px] pb-[16px]' : 'pt-[10px] pb-[14px]'}`}>
+      <div
+        className={`w-full shrink-0 flex flex-col items-center px-4 ${
+          zen ? 'pt-[10px] pb-[16px]' : 'pt-[8px] pb-[12px] gap-[6px]'
+        }`}
+      >
         {zen ? (
           <ZenHint visible={true} onExitZen={handleExitZen} />
         ) : (
-          <FooterHint restartArmed={engine.restartArmed} />
+          <>
+            <FooterHint restartArmed={engine.restartArmed} />
+            <footer className="max-w-[756px] text-center font-ui text-[11px] leading-[1.4] text-muted/80 transition-colors duration-200">
+              SonicType &mdash; Minimal typing practice &amp; speed test with Words, Quotes, Paragraphs, Code, Weak Keys, and Classic Drills.
+            </footer>
+          </>
         )}
       </div>
 
