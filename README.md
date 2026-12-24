@@ -18,3 +18,35 @@
 ```bash
 npm install
 npm run dev
+```
+
+## Build
+
+```bash
+npm run build
+```
+
+Production assets are output to the `dist` directory. You can preview the build locally with:
+
+```bash
+npm run preview
+```
+
+## Deploy
+
+### Vercel
+1. Push this repository to GitHub, GitLab, or Bitbucket.
+2. Import the project in the Vercel dashboard.
+3. Confirm the detected settings:
+   - **Framework Preset**: `Vite`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+4. Click **Deploy**.
+
+### Netlify
+1. Push this repository to your Git provider.
+2. Create a new site in Netlify and import the repository.
+3. Set the build configuration:
+   - **Build command**: `npm run build`
+   - **Publish directory**: `dist`
+4. Click **Deploy site**.
