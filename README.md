@@ -42,11 +42,3 @@ npm run preview
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
 4. Click **Deploy**.
-
-### Netlify
-1. Push this repository to your Git provider.
-2. Create a new site in Netlify and import the repository.
-3. Set the build configuration:
-   - **Build command**: `npm run build`
-   - **Publish directory**: `dist`
-4. Click **Deploy site**.
